@@ -160,9 +160,9 @@ function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; 
 /* ================================================================== */
 const state = {
   data: null, cats: null, weeks: [], weekIndex: 7,
-  category: 'realestate', theme: 'sunset',
+  category: 'healthcare', theme: 'sunset',
   toggles: Object.fromEntries(TOGGLE_DEFS.map((t) => [t.id, true])),
-  selectedKey: null, selectedDistrictKey: null, hoverDistrictKey: null, playing: false, tour: null, loaded: false,
+  selectedKey: null, selectedDistrictKey: null, hoverDistrictKey: null, compareKeys: null, playing: false, tour: null, loaded: false,
   dataSource: null, fallbackReason: null, discoveries: null,
 };
 const fx = { height: 1, waves: 1, glint: 1, sky: 1, fog: 1, windows: 1, spires: 1 };
@@ -198,16 +198,72 @@ camera.position.copy(LANDING.position);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(LANDING.target);
+/* 지도 앱처럼: 기본은 왼쪽 드래그(한 손가락)=지도 이동(PAN), 오른쪽 드래그=회전, 휠=확대. */
+const NAV_MODE_DEFS = {
+  pan: { mouse: THREE.MOUSE.PAN, touch: THREE.TOUCH.PAN },
+  rotate: { mouse: THREE.MOUSE.ROTATE, touch: THREE.TOUCH.ROTATE },
+};
+let navMode = 'pan';
 controls.enableDamping = true;
-controls.dampingFactor = 0.06;
-controls.rotateSpeed = 0.52;
-controls.zoomSpeed = 0.85;
-controls.panSpeed = 0.8;
+controls.dampingFactor = 0.085;
+controls.rotateSpeed = 0.58;
+controls.zoomSpeed = 1.05;
+controls.panSpeed = 1.65;
+controls.screenSpacePanning = false;
+controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+controls.mouseButtons.MIDDLE = THREE.MOUSE.DOLLY;
+controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
+controls.touches.ONE = THREE.TOUCH.PAN;
+controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
 controls.minDistance = 420;
 controls.maxDistance = 42000;
-controls.maxPolarAngle = Math.PI * 0.488;
-controls.screenSpacePanning = false;
+controls.minPolarAngle = 0.12;
+controls.maxPolarAngle = Math.PI * 0.485;
 controls.update();
+
+/* 서울 경계(25개 자치구 폴리곤) + 여유 마진 — buildDistricts 끝에서 실측값으로 채운다. */
+const SEOUL_BOUND_MARGIN = 2600;
+const SEOUL_BOUNDS = { minX: -21310, maxX: 20890, minZ: -17224, maxZ: 18142 };
+function setSeoulBoundsFromDistricts() {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const d of districts) for (const poly of d.polyWorld) for (const [x, z] of poly.outer) {
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  if (!Number.isFinite(minX)) return;
+  SEOUL_BOUNDS.minX = minX - SEOUL_BOUND_MARGIN; SEOUL_BOUNDS.maxX = maxX + SEOUL_BOUND_MARGIN;
+  SEOUL_BOUNDS.minZ = minZ - SEOUL_BOUND_MARGIN; SEOUL_BOUNDS.maxZ = maxZ + SEOUL_BOUND_MARGIN;
+}
+
+/* controls.target(시선 중심)을 서울 경계 밖으로 못 나가게 붙잡는다.
+ * target만 클램프하면 카메라 각도가 틀어지므로 카메라도 같은 델타만큼 함께 민다. */
+function clampTargetToSeoul(vec) {
+  const x = clamp(vec.x, SEOUL_BOUNDS.minX, SEOUL_BOUNDS.maxX);
+  const z = clamp(vec.z, SEOUL_BOUNDS.minZ, SEOUL_BOUNDS.maxZ);
+  const dx = x - vec.x, dz = z - vec.z;
+  if (dx !== 0 || dz !== 0) { vec.x = x; vec.z = z; return { dx, dz }; }
+  return null;
+}
+function clampControlsTarget() {
+  const moved = clampTargetToSeoul(controls.target);
+  if (moved) { camera.position.x += moved.dx; camera.position.z += moved.dz; }
+}
+
+function applyNavMode(mode, { toast = false } = {}) {
+  navMode = mode === 'rotate' ? 'rotate' : 'pan';
+  const def = NAV_MODE_DEFS[navMode];
+  controls.mouseButtons.LEFT = def.mouse;
+  controls.touches.ONE = def.touch;
+  document.querySelectorAll('#navModeSwitch button').forEach((b) => {
+    const on = b.dataset.mode === navMode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  if (toast) showToast(navMode === 'pan' ? '이동 모드 — 드래그로 지도를 옮깁니다' : '회전 모드 — 드래그로 지도를 돌립니다');
+}
+
+/* Shift(또는 Ctrl/⌘)+드래그는 OrbitControls 가 기본 제공으로 PAN↔ROTATE 를 맞바꾼다.
+ * 그래서 이동 모드에서도 Shift+드래그·우클릭 드래그는 항상 회전한다. */
 
 const shared = {
   time: { value: 0 },
@@ -681,6 +737,7 @@ function buildDistricts(geojson) {
   }
   assignDistrictTints();
   buildDistrictLabels();
+  setSeoulBoundsFromDistricts();
 }
 
 /* 인접 구(경계 정점 공유)가 서로 다른 색이 되도록 5색 균형 그리디 채색 */
@@ -728,11 +785,15 @@ function buildDistrictLabels() {
   guLabels.length = 0;
   guLabelsByKey = new Map();
   for (const d of districts) {
-    const el = document.createElement('span');
+    const el = document.createElement('button');
+    el.type = 'button';
     el.className = 'gu-label';
     el.dataset.key = d.key;
+    el.setAttribute('aria-label', `${d.name} — 지도에서 보기`);
+    el.title = `${d.name} 보기`;
     const short = d.name.replace(/구$/, '');
     el.textContent = short;
+    el.addEventListener('click', (e) => { e.stopPropagation(); stopTour(true); selectDistrict(d); });
     root.appendChild(el);
     const L = { d, el, short, full: d.name, shown: short, fullMode: false, first: true };
     guLabels.push(L);
@@ -1113,7 +1174,13 @@ function updateLabelContent() {
     L.dlEl.innerHTML = rank != null ? deltaHtml(d) : '';
     L.el.classList.toggle('top1', rank === 1);
     L.el.classList.toggle('selected', state.selectedKey === L.item.key);
+    L.el.classList.toggle('compare', !!(state.compareKeys && state.compareKeys.includes(L.item.key)));
   }
+}
+
+function setCompareHighlight(keys) {
+  state.compareKeys = keys && keys.length ? keys : null;
+  for (const L of labels) L.el.classList.toggle('compare', !!(state.compareKeys && state.compareKeys.includes(L.item.key)));
 }
 
 /* ================================================================== */
@@ -1534,8 +1601,12 @@ function computeDiscoveries(genrank) {
     const names = r46.map((it) => `${shortHospName(it.name)} ${fmtInt(it.hira.specialists)}명`).join('·');
     const below100 = items.filter((it) => it.hira && typeof it.hira.specialists === 'number' && it.hira.specialists < 100).length;
     const sumAll = items.reduce((s, it) => s + ((it.hira && it.hira.specialists) || 0), 0);
+    const rk46a = r46[0] ? r46[0].rank : 4, rk46b = r46.length ? r46[r46.length - 1].rank : 6;
     out.healthcare = {
-      topName: top.name, topSpec, sum46, pct, below100, total: items.length, sumAll,
+      topName: top.name, topShort: shortHospName(top.name), topSpec, sum46, pct, below100, total: items.length, sumAll,
+      ratioTopSum46: sum46 ? (topSpec / sum46).toFixed(1) : '—',
+      r46Names: r46.map((it) => shortHospName(it.name)),
+      heroLine: `AI 추천 ${rk46a}~${rk46b}위 전문의 합 ${fmtInt(sum46)}명 = 1위 ${shortHospName(top.name)}(${fmtInt(topSpec)}명)의 ${pct}%`,
       line1: `GenRank 병원 ${r46[0] ? r46[0].rank : 4}~${r46.length ? r46[r46.length - 1].rank : 6}위(${names}) 전문의 합 ${fmtInt(sum46)}명 = 1위 ${top.name}(${fmtInt(topSpec)}명)의 ${pct}%`,
       line2: `상위 ${items.length}곳 중 ${below100}곳이 전문의 100명 미만`,
     };
@@ -1574,12 +1645,54 @@ function renderDiscoveryStrip() {
   if (!el) return;
   const lines = (state.discoveries && state.discoveries.byCat[state.category]) || [];
   if (!lines.length) { el.hidden = true; el.innerHTML = ''; return; }
-  const src = state.category === 'healthcare' ? '출처: GenRank.com · 건강보험심사평가원' : '출처: GenRank.com';
-  el.innerHTML = lines.map((t, i) => i === 0
-    ? `<div class="disc-line"><span class="disc-tag">발견:</span> <span class="disc-text">${esc(t)}</span></div>`
-    : `<div class="disc-line disc-sub"><span class="disc-text">${esc(t)}</span></div>`).join('')
+  const isHealth = state.category === 'healthcare';
+  const src = isHealth ? '출처: GenRank.com · 건강보험심사평가원' : '출처: GenRank.com';
+  /* 한 줄로 정리 — 병원 탭은 교차 데이터 '발견'(1위 vs 4~6위 문장은 상단 콜아웃이 맡고, 여기엔 두 번째 사실),
+   * 나머지 탭은 순위 '요약'으로 정직하게 구분한다. */
+  const text = isHealth && state.discoveries.healthcare ? (lines[1] || state.discoveries.healthcare.line2) : lines[0];
+  el.innerHTML = `<div class="disc-line"><span class="disc-tag">${isHealth ? '발견:' : '요약:'}</span> <span class="disc-text">${esc(text)}</span></div>`
     + `<div class="disc-src">${esc(src)}</div>`;
   el.hidden = false;
+}
+
+/* 상단 좌 타이틀 아래 — 첫 화면에서 1초 안에 보이는 병원 교차 발견 콜아웃 */
+function renderHeroDiscovery() {
+  const el = $('#heroDiscovery');
+  const tx = $('#heroDiscoveryText');
+  if (!el || !tx) return;
+  const d = state.discoveries && state.discoveries.healthcare;
+  if (!d || state.category !== 'healthcare') { el.hidden = true; return; }
+  tx.textContent = d.heroLine;
+  el.title = `4~6위 ${d.r46Names.join('·')} — 1위 ${d.topShort}와 나란히 비교`;
+  el.hidden = false;
+}
+
+/* 병원 상세 카드용 — 이 병원 전문의 수와 1위 서울아산병원(1,135명)을 같은 눈금 막대로 비교 */
+function hiraCompareHtml(item, h, disc) {
+  if (!disc || typeof h.specialists !== 'number' || !disc.topSpec) return '';
+  const top = disc.topSpec, mine = h.specialists;
+  const topShort = disc.topShort || shortHospName(disc.topName);
+  if (item.rank === 1) {
+    const pct46 = Math.max(0.8, disc.sum46 / top * 100);
+    const mult = disc.ratioTopSum46 || (disc.sum46 ? (top / disc.sum46).toFixed(1) : '—');
+    return `<div class="hira-cmp" role="img" aria-label="${esc(topShort)} 전문의 ${fmtInt(top)}명, 4~6위 3곳 합 ${fmtInt(disc.sum46)}명, ${mult}배 차이">
+      <div class="hc-title"><span>전문의 수 · 1위 vs 4~6위 3곳 합</span><span class="hc-x">${mult}×</span></div>
+      <div class="hc-row"><span class="hc-lab">${esc(topShort)} <em>#1</em></span><div class="hc-track"><div class="hc-bar" style="width:100%"></div></div><b class="hc-val">${fmtInt(top)}명</b></div>
+      <div class="hc-row"><span class="hc-lab">4~6위 3곳 합</span><div class="hc-track"><div class="hc-bar sub" style="width:${pct46.toFixed(1)}%"></div></div><b class="hc-val">${fmtInt(disc.sum46)}명</b></div>
+      <div class="hc-foot"><b>${mult}×</b> 차이 — 4~6위 합이 1위의 <b>${disc.pct}%</b>${disc.r46Names && disc.r46Names.length ? ` (${disc.r46Names.map(esc).join('·')})` : ''}</div>
+    </div>`;
+  }
+  const pct = mine > 0 ? Math.min(100, mine / top * 100) : 0;
+  const barW = Math.max(1.2, pct);
+  const ratio = mine > 0 ? top / mine : null;
+  const ratioTxt = ratio == null ? '—' : ratio.toFixed(1);
+  const pctTxt = pct < 10 ? pct.toFixed(1) : String(Math.round(pct));
+  return `<div class="hira-cmp" role="img" aria-label="전문의 ${fmtInt(mine)}명, 1위 ${esc(topShort)} ${fmtInt(top)}명 대비 ${pct.toFixed(1)}%">
+    <div class="hc-title"><span>전문의 수 · 1위 ${esc(topShort)} 대비</span><span class="hc-x">${pctTxt}%</span></div>
+    <div class="hc-row"><span class="hc-lab">이 병원 <em>#${item.rank ?? '—'}</em></span><div class="hc-track"><div class="hc-bar${pct < 1 ? ' tiny' : ''}" style="width:${barW.toFixed(1)}%"></div></div><b class="hc-val">${fmtInt(mine)}명</b></div>
+    <div class="hc-row ghost"><span class="hc-lab">${esc(topShort)} <em>#1</em></span><div class="hc-track"><div class="hc-bar ref" style="width:100%"></div></div><b class="hc-val">${fmtInt(top)}명</b></div>
+    <div class="hc-foot">${ratioTxt === '—' ? '전문의 수가 없습니다' : `<b>${ratioTxt}×</b> 적음 — 1위 ${esc(topShort)} ${fmtInt(top)}명의 ${pctTxt}%`}</div>
+  </div>`;
 }
 
 const SAVED_STORAGE_KEY = 'aiSeoul3d.saved.v1';
@@ -1671,6 +1784,7 @@ function renderDetail(item) {
           <div class="hb"><span>전문의 (과목별)</span><b>${fmtInt(h.specialists)}<small>명</small></b></div>
           <div class="hb"><span>총 의사 수</span><b>${fmtInt(h.drTotCnt)}<small>명</small></b></div>
         </div>
+        ${hiraCompareHtml(item, h, disc)}
         <dl class="hira-rows">
           <div><dt>종별</dt><dd>${esc(h.clCdNm || '—')}</dd></div>
           <div><dt>전문의</dt><dd>${fmtInt(h.specialists)}명${etc ? ` (${etc})` : ''}</dd></div>
@@ -1789,39 +1903,156 @@ function hideDetail() {
   $('#detail').hidden = true;
   state.selectedKey = null;
   state.selectedDistrictKey = null;
+  if (state.compareKeys) setCompareHighlight(null);
   updateLabelContent();
+}
+
+/* 상단 발견 콜아웃 → 1위 서울아산병원 vs 4~6위 3곳을 나란히 비교하는 상세 카드 */
+function comparisonItems() {
+  const rt = catRuntime.healthcare;
+  if (!rt || !(state.discoveries && state.discoveries.healthcare)) return [];
+  const sorted = [...rt.cat.items].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
+  const top = sorted.find((it) => it.rank === 1) || sorted[0];
+  const r46 = sorted.filter((it) => it.rank >= 4 && it.rank <= 6);
+  return [top, ...r46].filter(Boolean);
+}
+
+function renderComparisonDetail(items, disc) {
+  const top = items[0], r46 = items.slice(1);
+  const topShort = disc.topShort || shortHospName(disc.topName);
+  const mult = disc.ratioTopSum46 || '—';
+  const rows = items.map((it) => {
+    const sp = (it.hira && it.hira.specialists) || 0;
+    const w = Math.max(1.6, disc.topSpec ? (sp / disc.topSpec * 100) : 0);
+    const isTop = it.rank === 1;
+    const sub = isTop ? '기준' : (sp > 0 ? `${(disc.topSpec / sp).toFixed(1)}× 적음` : '—');
+    return `<button type="button" class="cmp-row${isTop ? ' top' : ''}" data-key="${esc(it.key)}">
+      <span class="cmp-rank">#${it.rank ?? '—'}</span>
+      <span class="cmp-name">${esc(it.name)}<small>${esc(it.district || '')}</small></span>
+      <span class="cmp-barwrap"><span class="cmp-bar" style="width:${w.toFixed(1)}%"></span></span>
+      <span class="cmp-num"><b>${fmtInt(sp)}</b>명<small>${sub}</small></span>
+    </button>`;
+  }).join('');
+  const body = $('#detailBody');
+  body.innerHTML = `
+    <div class="d-top"><span class="d-chip">병원 · 비교</span><span class="d-chip kind">GenRank × 건강보험심사평가원</span></div>
+    <h2 class="d-name">4~6위 3곳 합 &lt; 1위 한 곳</h2>
+    <div class="d-district">${esc(disc.heroLine)}</div>
+    <div class="cmp-list">${rows}</div>
+    <div class="cmp-note"><b>${mult}×</b> 차이 — 1위 ${esc(topShort)}(${fmtInt(disc.topSpec)}명)은 AI 추천 4~6위 3곳(${r46.map((it) => esc(shortHospName(it.name))).join('·')})을 모두 합친 ${fmtInt(disc.sum46)}명의 ${mult}배입니다. 행을 누르면 해당 병원으로 이동합니다.</div>
+    <div class="cmp-legend">막대 길이 = 1위 ${esc(topShort)} 전문의 ${fmtInt(disc.topSpec)}명(100%) 기준</div>`;
+  $('#detail').hidden = false;
+  $('#detail').scrollTop = 0;
+  body.querySelectorAll('.cmp-row').forEach((b) => b.addEventListener('click', () => {
+    const it = catRuntime.healthcare.itemByKey.get(b.dataset.key);
+    if (it) selectItem(it, { fly: true, source: 'compare' });
+  }));
+}
+
+function openHeroComparison() {
+  if (!state.loaded) return;
+  stopTour(true);
+  if (state.category !== 'healthcare') setCategory('healthcare', { silent: true });
+  const disc = state.discoveries && state.discoveries.healthcare;
+  const items = comparisonItems();
+  if (!disc || !items.length) return;
+  state.selectedKey = null;
+  state.selectedDistrictKey = null;
+  history.replaceState(null, '', '#healthcare');
+  renderComparisonDetail(items, disc);
+  setCompareHighlight(items.map((it) => it.key));
+  updateLabelContent();
+  flyToItem(items[0]);
 }
 
 /* ================================================================== */
 /* 10. 카메라 이동 · 선택                                               */
 /* ================================================================== */
 let camTween = null;
+/* 드래그 관성(OrbitControls 내부 delta)을 한 번에 비운다 — flyTo·전체 보기 전에 남은 회전/이동이 목표 시점을 밀지 않게. */
+function killControlInertia() {
+  if (!controls.enableDamping) { controls.update(); return; }
+  controls.enableDamping = false;
+  controls.update();
+  controls.enableDamping = true;
+}
 function flyTo(pos, target, dur = 1.6) {
+  killControlInertia();
+  const toTarget = target.clone();
+  const toPos = pos.clone();
+  const moved = clampTargetToSeoul(toTarget);
+  if (moved) { toPos.x += moved.dx; toPos.z += moved.dz; }
   camTween = {
     t0: performance.now(), dur: dur * 1000,
-    fromPos: camera.position.clone(), toPos: pos.clone(),
-    fromTarget: controls.target.clone(), toTarget: target.clone(),
+    fromPos: camera.position.clone(), toPos,
+    fromTarget: controls.target.clone(), toTarget,
   };
 }
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+/* 세로 화면(모바일)은 가로 시야가 좁아 같은 거리면 구가 잘린다 — 화면 비로 거리를 보정 */
+function narrowDistanceScale() {
+  const a = camera.aspect || (window.innerWidth / Math.max(1, window.innerHeight));
+  if (a >= 1) return 1;
+  return Math.min(2.0, Math.pow(1 / Math.max(0.4, a), 0.68));
+}
+/* 선택 지점을 화면 세로 어느 위치에 둘지 — 모바일은 상단 콜아웃과 하단 시트 사이(43%), 데스크톱은 중앙 */
+function framingYFrac() {
+  return window.innerWidth <= 760 ? 0.43 : 0.48;
+}
+const _frameCam = new THREE.PerspectiveCamera(camera.fov, 1, camera.near, camera.far);
+/* focus가 화면 세로 yFrac(0=위, 1=아래)에 오도록 target과 카메라 위치를 푼다.
+ * target을 카메라 쪽(수평)으로 a만큼 옮기면 focus가 화면 위쪽으로 올라간다. */
+function solveFramedView(focus, dist, dir, yFrac) {
+  _frameCam.fov = camera.fov; _frameCam.aspect = camera.aspect; _frameCam.near = camera.near; _frameCam.far = camera.far;
+  _frameCam.up.set(0, 1, 0);
+  _frameCam.updateProjectionMatrix();
+  const u = new THREE.Vector3(dir.x, 0, dir.z);
+  if (u.lengthSq() < 1e-6) u.set(0, 0, 1); else u.normalize();
+  const probe = new THREE.Vector3();
+  const yAt = (a) => {
+    probe.copy(focus).addScaledVector(u, a).addScaledVector(dir, dist);
+    _frameCam.position.copy(probe);
+    probe.copy(focus).addScaledVector(u, a);
+    _frameCam.lookAt(probe);
+    _frameCam.updateMatrixWorld();
+    probe.copy(focus).project(_frameCam);
+    return 1 - (probe.y * 0.5 + 0.5);
+  };
+  let a = 0;
+  const want = clamp(yFrac, 0.18, 0.82);
+  if (Math.abs(want - 0.5) > 0.004) {
+    let lo = 0, hi = dist * 1.15;
+    for (let i = 0; i < 26; i++) { const mid = (lo + hi) / 2; if (yAt(mid) > want) lo = mid; else hi = mid; }
+    a = (lo + hi) / 2;
+  }
+  const target = focus.clone().addScaledVector(u, a);
+  return { target, position: target.clone().addScaledVector(dir, dist) };
+}
+function flyToFramed(focus, dist, dir, dur = 1.5) {
+  const v = solveFramedView(focus, dist, dir, framingYFrac());
+  flyTo(v.position, v.target, dur);
+}
 
 function flyToItem(item) {
   const [x, z] = project(item.lon, item.lat);
   const d = item.district ? districtByName.get(item.district) : null;
   const baseTop = d ? d.topY : 24;
   let dist;
-  if (item.kind === 'district') dist = 2800;
-  else if (item.kind === 'hospital') dist = 1650;
-  else if (item.kind === 'neighborhood') dist = 2200;
-  else dist = 1850;
+  if (item.kind === 'district') dist = 3000;
+  else if (item.kind === 'hospital') dist = 1750;
+  else if (item.kind === 'neighborhood') dist = 2300;
+  else dist = 1950;
+  dist *= narrowDistanceScale();
   const focusY = Math.max(140, baseTop + 240);
-  const target = new THREE.Vector3(x, focusY, z);
+  const focus = new THREE.Vector3(x, focusY, z);
   const offsetDir = new THREE.Vector3(0.50, 0.60, 0.62).normalize();
-  flyTo(target.clone().addScaledVector(offsetDir, dist), target, 1.5);
+  flyToFramed(focus, dist, offsetDir, 1.5);
 }
 
 function selectItem(item, { fly = true, source = 'ui', updateHash = true } = {}) {
   if (!item) return;
+  if (state.compareKeys) setCompareHighlight(null);
   if (state.category !== item._catId) {
     const owner = CAT_ORDER.find((cid) => catRuntime[cid].itemByKey.has(item.key));
     if (owner) setCategory(owner, { keepSelection: true, silent: true });
@@ -1845,11 +2076,12 @@ function selectDistrict(d) {
   }
   state.selectedKey = null;
   state.selectedDistrictKey = d.key;
+  if (state.compareKeys) setCompareHighlight(null);
   updateLabelContent();
   renderDistrictSummary(d);
-  const target = new THREE.Vector3(d.x, Math.max(70, d.topY * 0.4 + 80), d.z);
-  const pos = target.clone().add(new THREE.Vector3(0.5, 0.62, 0.6).normalize().multiplyScalar(3100));
-  flyTo(pos, target, 1.35);
+  const focus = new THREE.Vector3(d.x, Math.max(80, d.topY * 0.45 + 90), d.z);
+  const dir = new THREE.Vector3(0.5, 0.62, 0.6).normalize();
+  flyToFramed(focus, 3150 * narrowDistanceScale(), dir, 1.35);
   history.replaceState(null, '', `#${state.category}`);
 }
 
@@ -1868,12 +2100,14 @@ function setCategory(catId, { keepSelection = false, silent = false } = {}) {
   if (!keepSelection) {
     state.selectedKey = null;
     state.selectedDistrictKey = null;
+    if (state.compareKeys) setCompareHighlight(null);
     $('#detail').hidden = true;
     history.replaceState(null, '', `#${catId}`);
   }
   rebuildLabels();
   updateAttribution();
   renderDiscoveryStrip();
+  renderHeroDiscovery();
   updateLabelContent();
   if (!silent) hideSearch();
 }
@@ -2187,6 +2421,25 @@ function pickAt(clientX, clientY) {
   return null;
 }
 
+/* 핀·자치구 라벨은 pointer-events:none 이라 드래그를 가로막지 않는다 — 짧은 클릭 좌표로 직접 히트 테스트 */
+function pinAt(clientX, clientY) {
+  for (const L of labels) {
+    if (L.el.style.display === 'none') continue;
+    const r = L.el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) return L.item;
+  }
+  return null;
+}
+function districtLabelAt(clientX, clientY) {
+  for (const L of guLabels) {
+    if (L.el.classList.contains('dim')) continue;
+    const r = L.el.getBoundingClientRect();
+    if (clientX >= r.left - 3 && clientX <= r.right + 3 && clientY >= r.top - 3 && clientY <= r.bottom + 3) return L.d;
+  }
+  return null;
+}
+
 renderer.domElement.addEventListener('pointerdown', (e) => {
   pointerDown = { x: e.clientX, y: e.clientY, t: performance.now() };
   stopTour(true);
@@ -2198,6 +2451,10 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   pointerDown = null;
   if (Math.hypot(dx, dy) > 7 || dt > 600) return;
   if (e.button !== undefined && e.button !== 0) return;
+  const pinItem = pinAt(e.clientX, e.clientY);
+  if (pinItem) { selectItem(pinItem, { fly: true, source: 'label' }); return; }
+  const labelD = districtLabelAt(e.clientX, e.clientY);
+  if (labelD) { selectDistrict(labelD); return; }
   const pick = pickAt(e.clientX, e.clientY);
   if (!pick) return;
   if (pick.type === 'item') selectItem(pick.item, { fly: true, source: 'raycast' });
@@ -2211,10 +2468,14 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   const now = performance.now();
   if (now - lastHoverCheck < 110) return;
   lastHoverCheck = now;
-  const pick = pickAt(e.clientX, e.clientY);
-  renderer.domElement.style.cursor = pick ? 'pointer' : '';
+  const pinItem = pinAt(e.clientX, e.clientY);
+  const labelD = pinItem ? null : districtLabelAt(e.clientX, e.clientY);
+  const pick = (pinItem || labelD) ? null : pickAt(e.clientX, e.clientY);
+  renderer.domElement.style.cursor = (pinItem || labelD || pick) ? 'pointer' : '';
   let hk = null;
-  if (pick) {
+  if (pinItem) { const d = pinItem.district ? districtByName.get(pinItem.district) : null; hk = d ? d.key : null; }
+  else if (labelD) hk = labelD.key;
+  else if (pick) {
     const d = pick.type === 'district' ? pick.district
       : (pick.type === 'item' && pick.item.district ? districtByName.get(pick.item.district) : null);
     hk = d ? d.key : null;
@@ -2244,6 +2505,16 @@ function buildTabs() {
 
 function wireUI() {
   $('#themeSwitch').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.theme)));
+  applyNavMode('pan');
+  $('#navModeSwitch')?.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.mode === navMode) return;
+    applyNavMode(b.dataset.mode, { toast: true });
+  }));
+  $('#resetViewBtn')?.addEventListener('click', () => {
+    stopTour(true);
+    flyTo(LANDING.position, LANDING.target, 1.05);
+  });
+  $('#heroDiscovery')?.addEventListener('click', openHeroComparison);
   $('#tourBtn').addEventListener('click', startTour);
   $('#tourStop').addEventListener('click', () => stopTour());
   $('#drawerBtn').addEventListener('click', () => setDrawer(!$('#drawer').classList.contains('open')));
@@ -2307,6 +2578,7 @@ function animate(now) {
       if (t >= 1) camTween = null;
     }
     controls.update();
+    clampControlsTarget();
     updateDistricts(dt);
     updateBeacons(dt);
     updateLabels();
@@ -2412,10 +2684,10 @@ async function boot() {
     state.loaded = true;
     $('#loading').classList.add('done');
     setTimeout(() => { const l = $('#loading'); if (l) l.remove(); }, 800);
-    if (bootHash && bootHash !== '#realestate') applyHash(bootHash);
+    if (bootHash && bootHash !== '#' + state.category) applyHash(bootHash);
 
     const snap = (n = 160) => { for (let i = 0; i < n; i++) { lerpTheme(0.1); applyThemeAndFx(0.1); updateDistricts(0.1); updateBeacons(0.1); updateLabels(); updateDistrictLabels(); } };
-    window.__seoul = { state, camera, controls, catRuntime, districts, districtByName, guLabels, themeCur, themeTarget, fx, CAT_VISUAL, snap, flyTo, selectItem, selectDistrict, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, shareUrl, toggleSaved, renderDiscoveryStrip, renderDetail, updateDistrictLabels, updateLabels, SAVED: () => SAVED, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE };
+    window.__seoul = { state, camera, controls, catRuntime, districts, districtByName, guLabels, themeCur, themeTarget, fx, CAT_VISUAL, snap, flyTo, flyToItem, flyToFramed, solveFramedView, selectItem, selectDistrict, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, shareUrl, toggleSaved, renderDiscoveryStrip, renderHeroDiscovery, renderDetail, openHeroComparison, setCompareHighlight, updateDistrictLabels, updateLabels, isFlying: () => !!camTween, getNavMode: () => navMode, applyNavMode, SEOUL_BOUNDS, SAVED: () => SAVED, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE };
     console.info('[AI가 그린 서울] ready', {
       dataSource: loaded.source,
       weeks: state.weeks.length,
