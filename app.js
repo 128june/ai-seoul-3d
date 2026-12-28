@@ -1,0 +1,2009 @@
+/* AI가 그린 서울 — 3D 서울 AI 순위 디오라마
+ * GenRank.com API v2 (language=ko) × 건강보험심사평가원 병원정보서비스(15001698)
+ * Three.js r160 (CDN ESM) · 정적 SPA
+ */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ================================================================== */
+/* 0. 상수 · 유틸                                                      */
+/* ================================================================== */
+const DEG = Math.PI / 180;
+const REF = { lon: 126.9784, lat: 37.5663 }; // 서울시청
+const M_PER_LAT = 110540;
+const M_PER_LON = 111320 * Math.cos(REF.lat * DEG);
+
+const CAT_ORDER = ['realestate', 'shopping', 'cultural', 'travel', 'healthcare'];
+const CAT_VISUAL = {
+  realestate: { color: '#ffae5e', rgb: [1.0, 0.68, 0.37] },
+  shopping:   { color: '#ff7fae', rgb: [1.0, 0.50, 0.68] },
+  cultural:   { color: '#b79bff', rgb: [0.72, 0.61, 1.0] },
+  travel:     { color: '#4fdccb', rgb: [0.31, 0.86, 0.80] },
+  healthcare: { color: '#53e0b0', rgb: [0.33, 0.88, 0.69] },
+};
+
+const THEME_DEFS = {
+  sunset: {
+    skyZenith: '#080b2a', skyMid: '#30286a', skyHorizon: '#ff7f55', skyLow: '#ffbc75', skyFlat: '#221d46',
+    sunDisc: '#ffc46f', sunHalo: '#ff6c45', sunColor: '#ffa65c',
+    sunAz: 300, sunEl: 3.9, sunStrength: 0.98, sunSize: 0.029,
+    fogColor: '#cf8d7c', fogDensity: 0.000022,
+    waterDeep: '#0a1030', waterMid: '#3a2a60', waterShallow: '#ff9a6a',
+    hemiSky: '#6b7fe0', hemiGround: '#1a1838', hemiInt: 0.95,
+    ambientColor: '#3d55b8', ambientInt: 0.80,
+    dirColor: '#ff9a52', dirInt: 2.95,
+    ground: '#0a1028', plateBase: '#111a3c', plateTop: '#232e5c', wall: '#1a2248',
+    plateMappedMix: 0.075,
+    edgeColor: '#9db4ff', edgeOpacity: 0.22,
+    riverRim: '#ffd3a2', bridge: '#222a50', bridgeLight: '#ffd3a2',
+    windowColor: '#ff9f4f', windowGlow: 1.55, windowDensity: 0.9,
+    rimColor: '#ff9c6c', rimStrength: 0.72,
+    exposure: 1.04,
+    buildingColors: ['#2a3260', '#343c6e', '#3c3d74', '#252d59', '#44417b', '#2f3968'],
+  },
+  day: {
+    skyZenith: '#1a5bb5', skyMid: '#6bb5ee', skyHorizon: '#dff1ff', skyLow: '#f8fcff', skyFlat: '#a6cef0',
+    sunDisc: '#fffbe8', sunHalo: '#ffe7a8', sunColor: '#fff2cc',
+    sunAz: 250, sunEl: 40, sunStrength: 0.92, sunSize: 0.026,
+    fogColor: '#d3e5f4', fogDensity: 0.000016,
+    waterDeep: '#155a8c', waterMid: '#389ad0', waterShallow: '#a5e4ee',
+    hemiSky: '#e8f5ff', hemiGround: '#a7b0b5', hemiInt: 1.05,
+    ambientColor: '#ffffff', ambientInt: 0.38,
+    dirColor: '#fff2d6', dirInt: 2.65,
+    ground: '#bcc6ca', plateBase: '#93a2b0', plateTop: '#eef1ee', wall: '#d6dce1',
+    plateMappedMix: 0.16,
+    edgeColor: '#33507a', edgeOpacity: 0.16,
+    riverRim: '#4f92d8', bridge: '#eef1f3', bridgeLight: '#2f74c8',
+    windowColor: '#fff0c8', windowGlow: 0.07, windowDensity: 0.25,
+    rimColor: '#ffffff', rimStrength: 0.18,
+    exposure: 0.98,
+    buildingColors: ['#f2f1ec', '#e0e6eb', '#cfd8e0', '#eae4da', '#c6d0d9', '#f7f5f0'],
+  },
+  night: {
+    skyZenith: '#02040f', skyMid: '#081335', skyHorizon: '#162f66', skyLow: '#255093', skyFlat: '#040915',
+    sunDisc: '#dbe8ff', sunHalo: '#5f7ee0', sunColor: '#a9c3ff',
+    sunAz: 300, sunEl: 9, sunStrength: 0.55, sunSize: 0.026,
+    fogColor: '#0e214e', fogDensity: 0.000024,
+    waterDeep: '#040c22', waterMid: '#0b2350', waterShallow: '#2668ad',
+    hemiSky: '#2a4a94', hemiGround: '#050916', hemiInt: 0.55,
+    ambientColor: '#243a78', ambientInt: 0.55,
+    dirColor: '#9bb6ff', dirInt: 1.3,
+    ground: '#050b1a', plateBase: '#0f1730', plateTop: '#1c2850', wall: '#141d3c',
+    plateMappedMix: 0.12,
+    edgeColor: '#6fb6ff', edgeOpacity: 0.28,
+    riverRim: '#8fd9ff', bridge: '#1a2446', bridgeLight: '#a8e0ff',
+    windowColor: '#ffc56e', windowGlow: 2.35, windowDensity: 1.1,
+    rimColor: '#7ad7ff', rimStrength: 0.95,
+    exposure: 1.18,
+    buildingColors: ['#131c3b', '#192447', '#1f2a51', '#101731', '#232c57', '#16203f'],
+  },
+};
+
+const TOGGLE_DEFS = [
+  { id: 'height',  title: 'AI 순위 높이',            sub: 'GenRank 점수가 도시 높이로 솟아오름' },
+  { id: 'waves',   title: '한강 잔물결 (거스트너)',   sub: '강물이 잔잔히 일렁임' },
+  { id: 'glint',   title: '프레넬 반사 · 윤슬',        sub: '노을 태양빛이 강 위에 번짐' },
+  { id: 'sky',     title: '태양 & 노을 하늘',          sub: '수평선 해와 대기 그라데이션' },
+  { id: 'fog',     title: '대기 안개',                sub: '먼 구와 산이 하늘에 스며듦' },
+  { id: 'windows', title: '창문 발광 · 림 라이트',     sub: '빌딩 실루엣과 불빛' },
+  { id: 'spires',  title: '빛기둥 · 주차 변동',        sub: '급등/급락 랜드마크 스파이어' },
+  { id: 'shadows', title: '실시간 그림자 · 톤 매핑',   sub: '노을빛 긴 그림자와 영화풍 색감' },
+];
+
+const $ = (sel) => document.querySelector(sel);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const damp = (cur, target, lambda, dt) => cur + (target - cur) * (1 - Math.exp(-lambda * dt));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtScore = (n) => (typeof n === 'number' ? (Math.abs(n) >= 100 ? n.toFixed(1) : n.toFixed(2)) : '—');
+const pad2 = (n) => String(n).padStart(2, '0');
+
+function project(lon, lat) {
+  return [(lon - REF.lon) * M_PER_LON, -(lat - REF.lat) * M_PER_LAT];
+}
+function dirFromAzEl(azDeg, elDeg) {
+  const az = azDeg * DEG, el = elDeg * DEG;
+  return new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+}
+const shortDate = (iso) => (iso ? iso.slice(5).replace('-', '.') : '');
+function deltaHtml(d) {
+  if (d == null) return '<span class="pin-delta flat">–</span>';
+  if (d > 0) return `<span class="pin-delta up">▲${d}</span>`;
+  if (d < 0) return `<span class="pin-delta down">▼${-d}</span>`;
+  return '<span class="pin-delta flat">–</span>';
+}
+function deltaPill(d) {
+  if (d == null) return '<span class="d-delta flat">신규 · 비교 없음</span>';
+  if (d > 0) return `<span class="d-delta up">▲ ${d}계단</span>`;
+  if (d < 0) return `<span class="d-delta down">▼ ${-d}계단</span>`;
+  return '<span class="d-delta flat">— 순위 유지</span>';
+}
+function showToast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(showToast._to);
+  showToast._to = setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+/* 시드 난수 */
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/* ================================================================== */
+/* 1. 상태                                                             */
+/* ================================================================== */
+const state = {
+  data: null, cats: null, weeks: [], weekIndex: 7,
+  category: 'realestate', theme: 'sunset',
+  toggles: Object.fromEntries(TOGGLE_DEFS.map((t) => [t.id, true])),
+  selectedKey: null, playing: false, tour: null, loaded: false,
+};
+const fx = { height: 1, waves: 1, glint: 1, sky: 1, fog: 1, windows: 1, spires: 1 };
+
+function itemAt(item, wi) {
+  const s = item.series?.[wi];
+  return s && typeof s.rank === 'number' ? s : null;
+}
+
+/* ================================================================== */
+/* 2. 렌더러 · 카메라                                                  */
+/* ================================================================== */
+const container = $('#scene-container');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2('#cf8d7c', 0.000022);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 8, 320000);
+const LANDING = {
+  target: new THREE.Vector3(-520, 130, 3100),
+  position: new THREE.Vector3(17600, 3520, 10800),
+};
+camera.position.copy(LANDING.position);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(LANDING.target);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.rotateSpeed = 0.52;
+controls.zoomSpeed = 0.85;
+controls.panSpeed = 0.8;
+controls.minDistance = 420;
+controls.maxDistance = 42000;
+controls.maxPolarAngle = Math.PI * 0.488;
+controls.screenSpacePanning = false;
+controls.update();
+
+const shared = {
+  time: { value: 0 },
+  winGlow: { value: 1.55 },
+  winColor: { value: new THREE.Color('#ffb45c') },
+  winDensity: { value: 0.86 },
+  rimColor: { value: new THREE.Color('#ff9c6c') },
+  rimStrength: { value: 0.72 },
+};
+
+/* ================================================================== */
+/* 3. 하늘 돔 (부드러운 태양 원반 + 후광 + 그라데이션)                   */
+/* ================================================================== */
+const skyUniforms = {
+  uTime: { value: 0 },
+  uZenith: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() },
+  uLow: { value: new THREE.Color() }, uFlat: { value: new THREE.Color() },
+  uSunDir: { value: new THREE.Vector3(-0.86, 0.07, -0.49) },
+  uSunDisc: { value: new THREE.Color() }, uSunHalo: { value: new THREE.Color() }, uSunColor: { value: new THREE.Color() },
+  uStrength: { value: 1 }, uSunSize: { value: 0.028 }, uSkyOn: { value: 1 },
+  uFogColor: { value: new THREE.Color('#cf8d7c') },
+};
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, uniforms: skyUniforms,
+  vertexShader: /* glsl */`
+    varying vec3 vDir;
+    void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`
+    uniform float uTime, uStrength, uSunSize, uSkyOn;
+    uniform vec3 uZenith, uMid, uHorizon, uLow, uFlat, uSunDir, uSunDisc, uSunHalo, uSunColor, uFogColor;
+    varying vec3 vDir;
+    float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float vnoise(vec2 p){
+      vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      float a = hash21(i); float b = hash21(i + vec2(1.0, 0.0));
+      float c = hash21(i + vec2(0.0, 1.0)); float d = hash21(i + vec2(1.0, 1.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+    float fbm(vec2 p){ float v = 0.0; float a = 0.5; for (int i = 0; i < 4; i++) { v += a * vnoise(p); p = p * 2.03 + vec2(11.7, 5.3); a *= 0.5; } return v; }
+    void main() {
+      vec3 d = normalize(vDir);
+      float h = max(d.y, 0.0);
+      vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.17, h));
+      col = mix(col, uZenith, smoothstep(0.045, 0.44, h));
+      col = mix(col, uLow, exp(-h * 30.0) * 0.42);
+
+      vec3 L = normalize(uSunDir);
+      float az = dot(normalize(vec3(d.x, 0.0001, d.z)), normalize(vec3(L.x, 0.0001, L.z)));
+      float azGlow = pow(max(az, 0.0), 4.0);
+      col += uSunHalo * azGlow * exp(-h * 9.0) * 0.22 * uStrength;
+
+      // 부드러운 태양 원반 + 방사형 후광
+      float ang = acos(clamp(dot(d, L), -1.0, 1.0));
+      float disc = 1.0 - smoothstep(uSunSize * 0.45, uSunSize * 1.55, ang);
+      float core = 1.0 - smoothstep(0.0, uSunSize * 0.55, ang);
+      float cd = max(dot(d, L), 0.0);
+      float halo = pow(cd, 700.0) * 0.40 + pow(cd, 110.0) * 0.39 + pow(cd, 22.0) * 0.24 + pow(cd, 4.0) * 0.09;
+      col += uSunDisc * disc * 0.86 * uStrength;
+      col += vec3(1.0, 0.90, 0.72) * core * 0.20 * uStrength;
+      col += uSunHalo * halo * uStrength;
+      col += uSunHalo * exp(-ang * 11.0) * 0.18 * uStrength;
+
+      // 수평선 잔구름
+      vec2 cuv = d.xz / (d.y + 0.20) * 0.46 + vec2(uTime * 0.002, 0.0);
+      float cl = fbm(cuv * 1.2 + vec2(3.1, 1.7));
+      float band = smoothstep(0.015, 0.09, d.y) * (1.0 - smoothstep(0.28, 0.65, d.y));
+      vec3 cloudCol = mix(uHorizon, uSunHalo, 0.30 + 0.45 * azGlow);
+      col = mix(col, cloudCol * 1.02, smoothstep(0.60, 0.88, cl) * band * 0.34);
+
+      // 지평선: 안개색과 완전히 이어져 지면 경계가 사라짐
+      col = mix(uFogColor, col, smoothstep(-0.004, 0.055, d.y));
+      col = mix(uFlat, col, clamp(uSkyOn, 0.0, 1.0));
+      gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(190000, 48, 24), skyMat);
+skyMesh.frustumCulled = false;
+skyMesh.renderOrder = -100;
+scene.add(skyMesh);
+
+/* ================================================================== */
+/* 4. 조명                                                             */
+/* ================================================================== */
+const hemiLight = new THREE.HemisphereLight('#ff9b78', '#121731', 0.62);
+scene.add(hemiLight);
+const ambientLight = new THREE.AmbientLight('#4a5cb4', 0.55);
+scene.add(ambientLight);
+const sunLight = new THREE.DirectionalLight('#ff9b60', 2.55);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.left = -22500;
+sunLight.shadow.camera.right = 22500;
+sunLight.shadow.camera.top = 22500;
+sunLight.shadow.camera.bottom = -22500;
+sunLight.shadow.camera.near = 1000;
+sunLight.shadow.camera.far = 70000;
+sunLight.shadow.bias = -0.0005;
+sunLight.shadow.normalBias = 24;
+sunLight.target.position.set(0, 0, 1500);
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+/* ================================================================== */
+/* 5. 월드: 무한 지면 · 한강 · 다리 · 자치구 2단 플레이트 · 빌딩         */
+/* ================================================================== */
+const groundMat = new THREE.MeshStandardMaterial({ color: '#10152e', roughness: 0.96, metalness: 0.02 });
+const groundMesh = new THREE.Mesh(new THREE.CircleGeometry(170000, 72), groundMat);
+groundMesh.rotation.x = -Math.PI / 2;
+groundMesh.position.y = -18;
+groundMesh.receiveShadow = true;
+scene.add(groundMesh);
+
+/* --- 공용 창문 셰이더 소재 --- */
+function makeWindowMaterial({ color, cellU, cellV, far0 = 2600, far1 = 8000, roughness = 0.72, metalness = 0.18 }) {
+  const m = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = shared.time;
+    shader.uniforms.uWinGlow = shared.winGlow;
+    shader.uniforms.uWinColor = shared.winColor;
+    shader.uniforms.uWinDensity = shared.winDensity;
+    shader.uniforms.uRimColor = shared.rimColor;
+    shader.uniforms.uRimStrength = shared.rimStrength;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNormal;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vWPos = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+          vWNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+        #else
+          vWPos = (modelMatrix * vec4(position, 1.0)).xyz;
+          vWNormal = normalize(mat3(modelMatrix) * normal);
+        #endif`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWPos;
+        varying vec3 vWNormal;
+        uniform float uTime, uWinGlow, uWinDensity, uRimStrength;
+        uniform vec3 uWinColor, uRimColor;
+        float sHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        vec3 sN = normalize(vWNormal);
+        float sideMask = 1.0 - smoothstep(0.35, 0.8, abs(sN.y));
+        float distC = length(cameraPosition - vWPos);
+        float farFade = 1.0 - smoothstep(${far0.toFixed(1)}, ${far1.toFixed(1)}, distC);
+        if (sideMask > 0.01 && farFade > 0.01) {
+          vec2 tang = normalize(vec2(-sN.z, sN.x) + vec2(1e-4));
+          float uCoord = dot(vWPos.xz, tang);
+          vec2 g = vec2(uCoord / ${cellU.toFixed(2)}, vWPos.y / ${cellV.toFixed(2)});
+          vec2 cell = floor(g);
+          vec2 f = fract(g);
+          float frame = step(0.18, f.x) * step(f.x, 0.82) * step(0.26, f.y) * step(f.y, 0.74);
+          float aa = clamp(1.3 - max(fwidth(g.x), fwidth(g.y)) * 1.2, 0.0, 1.0);
+          float h = sHash(cell);
+          float lit = step(1.0 - clamp(uWinDensity, 0.0, 1.2) * 0.45, fract(h * 7.31 + 0.17));
+          float flick = 0.88 + 0.12 * sin(uTime * 1.5 + h * 45.0);
+          vec3 wc = mix(uWinColor, vec3(1.0, 0.95, 0.84), fract(h * 3.7));
+          totalEmissiveRadiance += wc * frame * lit * aa * farFade * sideMask * flick * uWinGlow;
+          float rimF = pow(1.0 - max(dot(normalize(cameraPosition - vWPos), sN), 0.0), 3.0);
+          totalEmissiveRadiance += uRimColor * rimF * sideMask * uRimStrength * 0.35;
+        }`);
+  };
+  m.customProgramCacheKey = () => `ai-seoul-win-${cellU}-${cellV}-${far0}-${far1}`;
+  return m;
+}
+
+/* 건물 전용 재질 — 원거리에서도 읽히는 발광 창문 + 블록 단위 불빛 */
+function makeBuildingMaterial() {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.04 });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = shared.time;
+    shader.uniforms.uWinGlow = shared.winGlow;
+    shader.uniforms.uWinColor = shared.winColor;
+    shader.uniforms.uWinDensity = shared.winDensity;
+    shader.uniforms.uRimColor = shared.rimColor;
+    shader.uniforms.uRimStrength = shared.rimStrength;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNormal;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vWPos = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+        vWNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWPos;
+        varying vec3 vWNormal;
+        uniform float uTime, uWinGlow, uWinDensity, uRimStrength;
+        uniform vec3 uWinColor, uRimColor;
+        float sHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        vec3 sN = normalize(vWNormal);
+        float sideMask = 1.0 - smoothstep(0.35, 0.8, abs(sN.y));
+        if (sideMask > 0.01) {
+          vec3 instCol = diffuseColor.rgb;
+          float rnd = fract(dot(instCol, vec3(37.1, 19.3, 23.7)) * 13.0);
+          float litB = smoothstep(0.40, 0.72, rnd + 0.08 * sin(uTime * 0.7 + rnd * 31.0));
+          vec3 warm = mix(uWinColor, vec3(1.0, 0.70, 0.36), fract(rnd * 3.7));
+          // 멀리서도 읽히는 빌딩 블록 불빛 (은은하게)
+          totalEmissiveRadiance += warm * litB * sideMask * uWinGlow * 0.045;
+          // 창문 격자 (큰 셀 + 거리 완화 AA)
+          vec2 tang = normalize(vec2(-sN.z, sN.x) + vec2(1e-4));
+          float uCoord = dot(vWPos.xz, tang);
+          vec2 g = vec2(uCoord / 17.0, vWPos.y / 8.6);
+          vec2 cell = floor(g);
+          vec2 f = fract(g);
+          float frame = step(0.22, f.x) * step(f.x, 0.82) * step(0.28, f.y) * step(f.y, 0.74);
+          float aa = clamp(1.9 - max(fwidth(g.x), fwidth(g.y)) * 1.35, 0.0, 1.0);
+          float farFade = 1.0 - smoothstep(15000.0, 36000.0, length(cameraPosition - vWPos));
+          float h = sHash(cell + vec2(rnd * 17.0, rnd * 5.0));
+          float lit = step(1.0 - clamp(uWinDensity, 0.0, 1.2) * 0.34, fract(h * 7.31 + 0.17));
+          float flick = 0.88 + 0.12 * sin(uTime * 1.4 + h * 45.0);
+          totalEmissiveRadiance += warm * frame * lit * aa * farFade * sideMask * flick * uWinGlow * (0.14 + 0.58 * litB);
+          float rimF = pow(1.0 - max(dot(normalize(cameraPosition - vWPos), sN), 0.0), 3.0);
+          totalEmissiveRadiance += uRimColor * rimF * sideMask * uRimStrength * 0.28;
+        }`);
+  };
+  m.customProgramCacheKey = () => 'ai-seoul-building-v1';
+  return m;
+}
+
+/* --- 한강 강변 라인 · 다리 --- */
+const riverRimMat = new THREE.LineBasicMaterial({ color: '#ffcf9c', transparent: true, opacity: 0.55, depthWrite: false });
+const bridgeDeckMat = new THREE.MeshStandardMaterial({ color: '#262e56', roughness: 0.65, metalness: 0.25 });
+const bridgeLightMat = new THREE.MeshBasicMaterial({ color: '#ffcf9c', transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
+const bridgeRoot = new THREE.Group();
+scene.add(bridgeRoot);
+const riverBankLines = [];
+let riverWorldPts = null; // [{x,z,hw}] for bridges
+
+const BRIDGES = [
+  ['잠실대교', 37.5238, 127.0894], ['올림픽대교', 37.5231, 127.0797], ['청담대교', 37.5243, 127.0674],
+  ['영동대교', 37.5312, 127.0540], ['성수대교', 37.5360, 127.0390], ['동호대교', 37.5375, 127.0230],
+  ['한남대교', 37.5240, 127.0090], ['반포대교', 37.5140, 126.9955], ['동작대교', 37.5113, 126.9819],
+  ['한강대교', 37.5145, 126.9640], ['원효대교', 37.5223, 126.9482], ['마포대교', 37.5347, 126.9351],
+  ['서강대교', 37.5377, 126.9238], ['양화대교', 37.5393, 126.9112], ['성산대교', 37.5551, 126.8853],
+  ['가양대교', 37.5675, 126.8660], ['방화대교', 37.5910, 126.8130],
+];
+
+/*--- 한강 물결 셰이더 ---*/
+const waterUniforms = {
+  uTime: { value: 0 }, uCamPos: { value: new THREE.Vector3() },
+  uWaveAmp: { value: 1 }, uFresnel: { value: 1 }, uGlint: { value: 1 },
+  uFogDensity: { value: 0.000022 },
+  uSunDir: { value: new THREE.Vector3() }, uSunColor: { value: new THREE.Color('#ffb36c') },
+  uDeep: { value: new THREE.Color('#0c1230') }, uMid: { value: new THREE.Color('#3a2a5c') },
+  uSkyZenith: { value: new THREE.Color('#070b26') }, uSkyMid: { value: new THREE.Color('#2a2260') }, uSkyHorizon: { value: new THREE.Color('#ff8c66') },
+  uFogColor: { value: new THREE.Color('#cf8d7c') },
+};
+const waterMat = new THREE.ShaderMaterial({
+  uniforms: waterUniforms, transparent: false, depthWrite: true, side: THREE.DoubleSide,
+  vertexShader: /* glsl */`
+    uniform float uTime, uWaveAmp;
+    varying vec3 vWPos;
+    void main() {
+      vec4 base = modelMatrix * vec4(position, 1.0);
+      vec3 p = base.xyz;
+      float k1 = 6.28318 / 620.0;
+      p.y += sin(k1 * (p.x * 0.94 + p.z * 0.34) - sqrt(9.8 * k1) * uTime) * 1.0 * uWaveAmp;
+      float k2 = 6.28318 / 380.0;
+      p.y += sin(k2 * (p.x * 0.56 - p.z * 0.83) - sqrt(9.8 * k2) * uTime) * 0.55 * uWaveAmp;
+      vWPos = p;
+      gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+    }`,
+  fragmentShader: /* glsl */`
+    uniform float uTime, uWaveAmp, uFresnel, uGlint, uFogDensity;
+    uniform vec3 uCamPos, uSunDir, uSunColor, uDeep, uMid, uSkyZenith, uSkyMid, uSkyHorizon, uFogColor;
+    varying vec3 vWPos;
+    float hash21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float vnoise(vec2 p){
+      vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      float a = hash21(i); float b = hash21(i + vec2(1.0, 0.0));
+      float c = hash21(i + vec2(0.0, 1.0)); float d = hash21(i + vec2(1.0, 1.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
+    void main() {
+      vec2 xz = vWPos.xz;
+      vec3 L = normalize(uSunDir);
+      float distC = length(vWPos - uCamPos);
+      float nearK = 1.0 - smoothstep(3500.0, 11000.0, distC);
+
+      // 거스트너 방향성 파도 4겹 → 해석적 노멀
+      vec2 D[4];
+      D[0] = normalize(vec2(0.94, 0.34)); D[1] = normalize(vec2(0.58, -0.81));
+      D[2] = normalize(vec2(-0.42, 0.91)); D[3] = normalize(vec2(0.86, 0.50));
+      float k[4]; k[0] = 6.28318 / 150.0; k[1] = 6.28318 / 84.0; k[2] = 6.28318 / 44.0; k[3] = 6.28318 / 22.0;
+      float A[4]; A[0] = 1.35; A[1] = 0.72; A[2] = 0.30; A[3] = 0.10;
+      vec2 slope = vec2(0.0);
+      for (int i = 0; i < 4; i++) {
+        float ph = k[i] * dot(D[i], xz) - sqrt(9.8 * k[i]) * uTime;
+        slope += D[i] * (A[i] * k[i] * cos(ph));
+      }
+      slope *= mix(0.32, 1.0, nearK);
+      slope += vec2(0.62, 0.31) * (0.050 * cos(xz.x * 0.62 + xz.y * 0.31 + uTime * 1.8)) * nearK;
+      slope += vec2(0.37, -0.58) * (0.038 * cos(xz.x * 0.37 - xz.y * 0.58 - uTime * 1.3)) * nearK;
+
+      vec3 N = normalize(vec3(-slope.x * uWaveAmp, 1.0, -slope.y * uWaveAmp));
+      vec3 V = normalize(uCamPos - vWPos);
+      float ndv = clamp(dot(N, V), 0.0, 1.0);
+      float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+      float ndl = max(dot(N, L), 0.0);
+
+      vec3 body = mix(uDeep, uMid, 0.20 + 0.30 * ndl);
+      vec3 R = reflect(-V, N);
+      float ry = clamp(R.y, 0.0, 1.0);
+      vec3 skyCol = mix(uSkyHorizon * 0.64, uSkyMid, smoothstep(0.0, 0.22, ry));
+      skyCol = mix(skyCol, uSkyZenith, smoothstep(0.08, 0.58, ry));
+      float sd = max(dot(R, L), 0.0);
+      skyCol += uSunColor * (pow(sd, 260.0) * 0.35 + pow(sd, 22.0) * 0.10);
+      float refl = clamp(fres * 0.76 + 0.04, 0.0, 0.52) * uFresnel;
+      vec3 col = mix(body, skyCol, refl);
+
+      float sparkA = vnoise(xz * vec2(0.026, 0.040) + vec2(uTime * 0.16, -uTime * 0.10));
+      float sparkB = vnoise(xz * vec2(0.062, 0.086) - vec2(uTime * 0.26, uTime * 0.16));
+
+      // 잔물결 반짝임 (미세)
+      vec3 H = normalize(L + V);
+      float nh = max(dot(N, H), 0.0);
+      float facet = (pow(nh, 110.0) * 0.32 + pow(nh, 440.0) * 0.55) * (0.40 + 0.9 * sparkB);
+      col += uSunColor * facet * uGlint;
+
+      // 윤슬 — 태양 방위각 아래로 일렁이는 부드러운 금빛 물결 띠 (끊김 없는 반짝임)
+      vec2 Lh = normalize(L.xz + vec2(1e-5));
+      vec2 toP = vWPos.xz - uCamPos.xz;
+      float fwd = dot(toP, Lh);
+      float lat = abs(toP.x * Lh.y - toP.y * Lh.x);
+      float ang = atan(lat, max(fwd, 1.0));
+      float path = exp(-pow(ang / 0.055, 2.0)) * smoothstep(0.0, 200.0, fwd);
+      float bandPhase = fwd * 0.078 + (sparkA - 0.5) * 4.6 + sin(xz.x * 0.011 + xz.y * 0.007) * 2.6 + uTime * 0.85;
+      float band = smoothstep(0.40, 0.95, 0.5 + 0.5 * sin(bandPhase));
+      float patchy = 0.22 + 0.78 * smoothstep(0.22, 0.80, sparkB);
+      float glintPath = path * (0.04 + 0.96 * band * patchy);
+      float nearFade = 1.0 - smoothstep(3000.0, 6500.0, distC) * 0.25;
+
+      // 대기 안개
+      float ff = 1.0 - exp(-uFogDensity * uFogDensity * distC * distC);
+      col = mix(col, uFogColor, clamp(ff, 0.0, 1.0));
+      vec3 gold = vec3(1.0, 0.50, 0.14);
+      col += gold * glintPath * 0.62 * nearFade * uGlint * (1.0 - 0.18 * clamp(ff, 0.0, 1.0));
+
+      gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+const waterMesh = new THREE.Mesh(new THREE.BufferGeometry(), waterMat);
+waterMesh.renderOrder = 2;
+waterMesh.frustumCulled = false;
+scene.add(waterMesh);
+
+/* --- 자치구 메시 --- */
+const districtRoot = new THREE.Group();
+scene.add(districtRoot);
+const PLATE_BASE_H = 14;
+const districts = [];
+const districtByKey = new Map();
+const districtByName = new Map();
+const districtHitMeshes = [];
+
+const plateBaseMat = new THREE.MeshStandardMaterial({ color: '#182042', roughness: 0.92, metalness: 0.02 });
+const edgeMatBase = { transparent: true, depthWrite: false };
+
+function ringCentroid(ring) {
+  let a = 0, cx = 0, cz = 0;
+  for (let i = 0; i < ring.length - 1; i++) {
+    const x1 = ring[i][0], z1 = ring[i][1], x2 = ring[i + 1][0], z2 = ring[i + 1][1];
+    const f = x1 * z2 - x2 * z1; a += f; cx += (x1 + x2) * f; cz += (z1 + z2) * f;
+  }
+  a *= 0.5;
+  if (Math.abs(a) < 1e-6) { let sx = 0, sz = 0; ring.forEach((p) => { sx += p[0]; sz += p[1]; }); return [sx / ring.length, sz / ring.length]; }
+  return [cx / (6 * a), cz / (6 * a)];
+}
+function ringArea(ring) {
+  let a = 0;
+  for (let i = 0; i < ring.length - 1; i++) a += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+  return Math.abs(a * 0.5);
+}
+function pointInRing(x, z, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], zi = ring[i][1], xj = ring[j][0], zj = ring[j][1];
+    if (((zi > z) !== (zj > z)) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function buildDistricts(geojson) {
+  for (const f of geojson.features) {
+    const p = f.properties;
+    const polysRaw = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    // 월드 좌표 폴리곤으로 변환
+    const polyWorld = polysRaw.map((poly) => ({
+      outer: poly[0].map((c) => project(c[0], c[1])),
+      holes: poly.slice(1).map((h) => h.map((c) => project(c[0], c[1]))),
+    })).filter((poly) => poly.outer.length > 3);
+    if (!polyWorld.length) continue;
+
+    function makeShapes(inset) {
+      const shapes = [];
+      for (const poly of polyWorld) {
+        const [cx, cz] = ringCentroid(poly.outer);
+        const tr = (pt) => [cx + (pt[0] - cx) * inset, cz + (pt[1] - cz) * inset];
+        const shape = new THREE.Shape();
+        poly.outer.forEach((pt, i) => { const [x, z] = tr(pt); if (i === 0) shape.moveTo(x, -z); else shape.lineTo(x, -z); });
+        for (const hole of poly.holes) {
+          const hp = new THREE.Path();
+          hole.forEach((pt, i) => { const [x, z] = tr(pt); if (i === 0) hp.moveTo(x, -z); else hp.lineTo(x, -z); });
+          shape.holes.push(hp);
+        }
+        shapes.push(shape);
+      }
+      return shapes;
+    }
+
+    // 1단: 낮은 베이스 플리츠 (14m)
+    const baseGeo = new THREE.ExtrudeGeometry(makeShapes(1.0), { depth: 1, bevelEnabled: false, steps: 1, curveSegments: 1 });
+    baseGeo.rotateX(-Math.PI / 2);
+    const baseMesh = new THREE.Mesh(baseGeo, plateBaseMat);
+    baseMesh.scale.y = PLATE_BASE_H;
+    baseMesh.castShadow = true;
+    baseMesh.receiveShadow = true;
+    baseMesh.userData.districtKey = p.key;
+    districtRoot.add(baseMesh);
+
+    // 2단: 데이터 플레이트 (살짝 인셋 + 데이터 높이)
+    const upperGeo = new THREE.ExtrudeGeometry(makeShapes(0.955), { depth: 1, bevelEnabled: false, steps: 1, curveSegments: 1 });
+    upperGeo.rotateX(-Math.PI / 2);
+    const roofMat = new THREE.MeshStandardMaterial({ color: '#2c3562', roughness: 0.9, metalness: 0.02 });
+    const wallMat = makeWindowMaterial({ color: '#1d2446', cellU: 26, cellV: 15, far0: 3500, far1: 9500, roughness: 0.9, metalness: 0.02 });
+    const upperMesh = new THREE.Mesh(upperGeo, [roofMat, wallMat]);
+    upperMesh.position.y = PLATE_BASE_H;
+    upperMesh.scale.y = 12;
+    upperMesh.castShadow = true;
+    upperMesh.receiveShadow = true;
+    upperMesh.userData.districtKey = p.key;
+    districtRoot.add(upperMesh);
+
+    const edgeMat = new THREE.LineBasicMaterial({ color: '#9db4ff', transparent: true, opacity: 0.22, depthWrite: false });
+    const edgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(upperGeo, 25), edgeMat);
+    edgeLines.renderOrder = 3;
+    upperMesh.add(edgeLines);
+    const baseEdgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(baseGeo, 25), edgeMat);
+    baseMesh.add(baseEdgeLines);
+
+    districtHitMeshes.push(baseMesh, upperMesh);
+
+    const [cx, cz] = project(p.centroid[0], p.centroid[1]);
+    const d = {
+      key: p.key, name: p.name, name_eng: p.name_eng,
+      baseMesh, upperMesh, roofMat, wallMat, edgeMat, x: cx, z: cz, mappedNow: false,
+      polyWorld, curH: 12, targetH: 12, topY: PLATE_BASE_H + 12,
+      area: polyWorld.reduce((s, poly) => s + ringArea(poly.outer) - poly.holes.reduce((h, r) => h + ringArea(r), 0), 0),
+      buildingMesh: null, buildingData: null,
+    };
+    districts.push(d);
+    districtByKey.set(d.key, d);
+    districtByName.set(d.name, d);
+  }
+}
+
+/* --- 절차적 도시 블록 (InstancedMesh) --- */
+const buildingBoxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+const buildingMat = makeBuildingMaterial();
+
+const CORE_BOOST = {
+  '강남구': 1.32, '서초구': 1.14, '종로구': 1.20, '중구': 1.20, '영등포구': 1.24, '송파구': 1.20,
+  '마포구': 1.06, '용산구': 1.10, '성동구': 1.04, '강서구': 0.98, '양천구': 0.94, '광진구': 0.94,
+  '동작구': 0.90, '관악구': 0.92, '노원구': 0.90, '서대문구': 0.92, '성북구': 0.88, '은평구': 0.86,
+  '구로구': 0.90, '금천구': 0.94, '강동구': 0.88, '중랑구': 0.82, '동대문구': 0.90, '강북구': 0.80, '도봉구': 0.78,
+};
+
+function buildCityBuildings() {
+  for (const d of districts) {
+    const rng = mulberry32(hashStr('seoul-' + d.key));
+    const core = CORE_BOOST[d.name] || 0.9;
+    const cell = core > 1.08 ? 205 : (core > 0.94 ? 220 : 240);
+    const polys = d.polyWorld;
+    const bbox = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+    for (const poly of polys) for (const [x, z] of poly.outer) {
+      if (x < bbox.minX) bbox.minX = x; if (x > bbox.maxX) bbox.maxX = x;
+      if (z < bbox.minZ) bbox.minZ = z; if (z > bbox.maxZ) bbox.maxZ = z;
+    }
+    // 핫스팟(중심 + 주변 4곳) — 도심 밀집도 가중
+    const hotspots = [{ x: d.x, z: d.z, r: 1200 }];
+    for (let i = 0; i < 4; i++) {
+      hotspots.push({
+        x: d.x + (rng() - 0.5) * (bbox.maxX - bbox.minX) * 0.72,
+        z: d.z + (rng() - 0.5) * (bbox.maxZ - bbox.minZ) * 0.72,
+        r: 800 + rng() * 700,
+      });
+    }
+    const insideDistrict = (x, z) => {
+      for (const poly of polys) {
+        if (!pointInRing(x, z, poly.outer)) continue;
+        let inHole = false;
+        for (const h of poly.holes) if (pointInRing(x, z, h)) { inHole = true; break; }
+        return !inHole;
+      }
+      return false;
+    };
+    const lowPlaced = [], towerPlaced = [];
+    const jitter = cell * 0.085;
+    for (let gx = bbox.minX + cell * 0.5; gx < bbox.maxX; gx += cell) {
+      for (let gz = bbox.minZ + cell * 0.5; gz < bbox.maxZ; gz += cell) {
+        const cx = gx + (rng() - 0.5) * 2 * jitter;
+        const cz = gz + (rng() - 0.5) * 2 * jitter;
+        if (!insideDistrict(cx, cz)) continue;
+        // 밀집 가중치
+        let hot = 0;
+        for (const hs of hotspots) {
+          const dd = (cx - hs.x) ** 2 + (cz - hs.z) ** 2;
+          hot = Math.max(hot, Math.exp(-dd / (2 * hs.r * hs.r)));
+        }
+        const occProb = clamp(0.40 + 0.34 * hot + 0.14 * (core - 0.9), 0.14, 0.90);
+        if (rng() > occProb) continue;
+        const isTower = rng() < (0.050 * core + 0.022 * hot + (core > 1.05 ? 0.02 : 0));
+        const w = isTower ? cell * (0.24 + rng() * 0.10) : cell * (0.50 + rng() * 0.22);
+        const dd2 = isTower ? cell * (0.24 + rng() * 0.10) : cell * (0.50 + rng() * 0.22);
+        // 4모서리 내부 확인
+        let ok = true;
+        const hw = w / 2 + 2, hd = dd2 / 2 + 2;
+        for (const [lx, lz] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) {
+          if (!insideDistrict(cx + lx, cz + lz)) { ok = false; break; }
+        }
+        if (!ok) continue;
+        let h;
+        if (isTower) h = (145 + Math.pow(rng(), 1.55) * 255) * core;
+        else h = (18 + Math.pow(rng(), 1.4) * 52) * core * (0.72 + 0.5 * hot);
+        const rec = { x: cx, z: cz, w, d: dd2, h, rot: 0, tone: rng(), bright: 0.84 + rng() * 0.32 };
+        (isTower ? towerPlaced : lowPlaced).push(rec);
+      }
+    }
+    d.buildingSets = [];
+    const palette = THEME_DEFS[state.theme].buildingColors;
+    const color = new THREE.Color();
+    const dummy = new THREE.Object3D();
+    const makeSet = (list, castShadow) => {
+      if (!list.length) return;
+      const mesh = new THREE.InstancedMesh(buildingBoxGeo, buildingMat, list.length);
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        dummy.position.set(b.x, 0, b.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(b.w, b.h, b.d);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        color.set(palette[Math.floor(b.tone * palette.length) % palette.length]).multiplyScalar(b.bright);
+        mesh.setColorAt(i, color);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.position.set(0, d.topY, 0);
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      districtRoot.add(mesh);
+      d.buildingSets.push({ mesh, data: list });
+    };
+    makeSet(lowPlaced, false);
+    makeSet(towerPlaced, true);
+    d.buildingCount = lowPlaced.length + towerPlaced.length;
+  }
+  applyBuildingTheme(state.theme);
+}
+
+function applyBuildingTheme(themeName) {
+  const pal = THEME_DEFS[themeName].buildingColors;
+  const color = new THREE.Color();
+  for (const d of districts) {
+    if (!d.buildingSets) continue;
+    for (const set of d.buildingSets) {
+      for (let i = 0; i < set.data.length; i++) {
+        const b = set.data[i];
+        color.set(pal[Math.floor(b.tone * pal.length) % pal.length]).multiplyScalar(b.bright);
+        set.mesh.setColorAt(i, color);
+      }
+      if (set.mesh.instanceColor) set.mesh.instanceColor.needsUpdate = true;
+    }
+  }
+}
+
+function buildRiver(river) {
+  const coords = river.coordinates;
+  const rough = [];
+  for (const c of coords) {
+    const [x, z] = project(c[0], c[1]);
+    if (x < -32000 || x > 32000 || z < -28000 || z > 30000) continue;
+    rough.push(new THREE.Vector2(x, z));
+  }
+  const pts = [];
+  const SUB = 4;
+  for (let i = 0; i < rough.length - 1; i++) {
+    const p0 = rough[Math.max(0, i - 1)], p1 = rough[i], p2 = rough[i + 1], p3 = rough[Math.min(rough.length - 1, i + 2)];
+    for (let k = 0; k < SUB; k++) {
+      const t = k / SUB, t2 = t * t, t3 = t2 * t;
+      const x = 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3);
+      const y = 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3);
+      pts.push(new THREE.Vector2(x, y));
+    }
+  }
+  pts.push(rough[rough.length - 1]);
+
+  const across = 6;
+  const positions = [], indices = [];
+  const halfW = (river.half_width_m || 560) * 0.90;
+  const leftBank = [], rightBank = [];
+  riverWorldPts = [];
+  for (let i = 0; i < pts.length; i++) {
+    const prev = pts[Math.max(0, i - 1)], next = pts[Math.min(pts.length - 1, i + 1)];
+    const tx = next.x - prev.x, tz = next.y - prev.y;
+    const tl = Math.hypot(tx, tz) || 1;
+    const nx = -tz / tl, nz = tx / tl;
+    const wScale = halfW * (0.95 + 0.045 * Math.sin(i * 0.15) + 0.018 * Math.sin(i * 0.43 + 1.3));
+    for (let j = 0; j <= across; j++) {
+      const t = (j / across) * 2 - 1;
+      positions.push(pts[i].x + nx * wScale * t, 7.5, pts[i].y + nz * wScale * t);
+    }
+    leftBank.push(new THREE.Vector3(pts[i].x + nx * (wScale + 6), 9.4, pts[i].y + nz * (wScale + 6)));
+    rightBank.push(new THREE.Vector3(pts[i].x - nx * (wScale + 6), 9.4, pts[i].y - nz * (wScale + 6)));
+    riverWorldPts.push({ x: pts[i].x, z: pts[i].y, nx, nz, tx: tx / tl, tz: tz / tl, hw: wScale });
+  }
+  const row = across + 1;
+  for (let i = 0; i < pts.length - 1; i++) {
+    for (let j = 0; j < across; j++) {
+      const a = i * row + j, b = a + 1, c = a + row, d2 = c + 1;
+      indices.push(a, c, b, b, c, d2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  waterMesh.geometry.dispose();
+  waterMesh.geometry = geo;
+
+  // 강변 라인
+  for (const bank of [leftBank, rightBank]) {
+    const lg = new THREE.BufferGeometry().setFromPoints(bank);
+    const line = new THREE.Line(lg, riverRimMat);
+    line.renderOrder = 4;
+    scene.add(line);
+    riverBankLines.push(line);
+  }
+
+  // 한강 다리 (실제 강 중심선에 수직으로 걸치게)
+  const deckGeo = new THREE.BoxGeometry(1, 22, 64);
+  const stripGeo = new THREE.BoxGeometry(1, 4.5, 12);
+  const used = new Set();
+  for (const [name, lat, lon] of BRIDGES) {
+    const [bx, bz] = project(lon, lat);
+    let best = -1, bestD = 1e18;
+    for (let i = 2; i < riverWorldPts.length - 2; i++) {
+      const rp = riverWorldPts[i];
+      const dist = (rp.x - bx) ** 2 + (rp.z - bz) ** 2;
+      if (dist < bestD) { bestD = dist; best = i; }
+    }
+    if (best < 0 || used.has(best)) continue;
+    used.add(best);
+    const rp = riverWorldPts[best];
+    const L = (rp.hw + 36) * 2 + 90;
+    const g = new THREE.Group();
+    g.position.set(rp.x, 13, rp.z);
+    g.rotation.y = Math.atan2(-rp.nz, rp.nx);
+    const deck = new THREE.Mesh(deckGeo, bridgeDeckMat);
+    deck.scale.x = L;
+    deck.castShadow = true;
+    g.add(deck);
+    const strip = new THREE.Mesh(stripGeo, bridgeLightMat);
+    strip.scale.x = L;
+    strip.position.y = 13.2;
+    g.add(strip);
+    g.userData.bridgeName = name;
+    bridgeRoot.add(g);
+  }
+}
+
+/* ================================================================== */
+/* 6. 순위 스파이어(비콘) + 핀 라벨                                     */
+/* ================================================================== */
+const beaconRoot = new THREE.Group();
+scene.add(beaconRoot);
+
+const spireGeo = new THREE.CylinderGeometry(7, 21, 1, 6, 1, false).translate(0, 0.5, 0);
+const crystalGeo = new THREE.OctahedronGeometry(24, 0);
+const haloGeo = new THREE.SphereGeometry(64, 16, 12);
+const pinGeo = new THREE.CylinderGeometry(1.0, 2.3, 1, 6, 1, true).translate(0, 0.5, 0);
+const beamGeo = new THREE.CylinderGeometry(10, 42, 1, 8, 1, true).translate(0, 0.5, 0);
+const ringGeo = new THREE.RingGeometry(52, 76, 40).rotateX(-Math.PI / 2);
+
+const catRuntime = {};
+let labels = [];
+const labelsRoot = $('#labels');
+
+function initCategoryRuntime(genrank) {
+  for (const catId of CAT_ORDER) {
+    const cat = genrank.categories[catId];
+    const visual = CAT_VISUAL[catId];
+    const accent = new THREE.Color(visual.color);
+    const group = new THREE.Group();
+    group.visible = false;
+    beaconRoot.add(group);
+
+    let maxScore = 0;
+    for (const it of cat.items) {
+      if (typeof it.score === 'number') maxScore = Math.max(maxScore, it.score);
+      for (const s of it.series || []) if (s && typeof s.score === 'number') maxScore = Math.max(maxScore, s.score);
+    }
+    if (!maxScore) maxScore = 100;
+
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: accent.clone().lerp(new THREE.Color('#12182e'), 0.55),
+      emissive: accent.clone(), emissiveIntensity: 0.72, roughness: 0.28, metalness: 0.5,
+    });
+    const crystalMat = new THREE.MeshBasicMaterial({ color: accent.clone().lerp(new THREE.Color('#ffffff'), 0.45) });
+    const haloMat = new THREE.MeshBasicMaterial({ color: accent.clone(), transparent: true, opacity: 0.17, blending: THREE.AdditiveBlending, depthWrite: false });
+    const ringMat = new THREE.MeshBasicMaterial({ color: accent.clone(), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+
+    const beacons = [];
+    const districtItems = {};
+    const itemsByDistrict = {};
+    const markerByDistrict = {};
+
+    for (const item of cat.items) {
+      if (!itemsByDistrict[item.district]) itemsByDistrict[item.district] = [];
+      itemsByDistrict[item.district].push(item);
+      const d = districtByName.get(item.district);
+      if (!d) continue;
+
+      const isDistrictItem = catId === 'realestate' && item.kind === 'district';
+      if (isDistrictItem) districtItems[item.district] = item;
+
+      const [x, z] = isDistrictItem ? [d.x, d.z] : project(item.lon, item.lat);
+
+      const g = new THREE.Group();
+      g.position.set(x, d.topY, z);
+
+      const body = new THREE.Mesh(spireGeo, bodyMat);
+      body.scale.y = 1;
+      body.castShadow = true;
+      body.userData.beaconKey = item.key;
+      g.add(body);
+
+      const crystal = new THREE.Mesh(crystalGeo, crystalMat);
+      crystal.position.y = 1;
+      crystal.scale.set(1, 1.7, 1);
+      g.add(crystal);
+
+      const halo = new THREE.Mesh(haloGeo, haloMat);
+      halo.position.y = 1;
+      g.add(halo);
+
+      const pinMat = new THREE.MeshBasicMaterial({ color: accent.clone(), transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const pin = new THREE.Mesh(pinGeo, pinMat);
+      pin.visible = true;
+      g.add(pin);
+
+      const beamMat = new THREE.MeshBasicMaterial({ color: '#ffd46b', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      beam.visible = false;
+      g.add(beam);
+
+      let ring = null;
+      if (isDistrictItem) {
+        ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.position.y = 2.5;
+        g.add(ring);
+      }
+
+      group.add(g);
+      const b = { item, isDistrictItem, group: g, body, crystal, halo, pin, pinMat, beam, beamMat, ring, x, z, curH: 40, district: d };
+      beacons.push(b);
+      if (isDistrictItem) markerByDistrict[item.district] = b;
+    }
+
+    catRuntime[catId] = {
+      cat, visual, accent, group, beacons, districtItems, itemsByDistrict, markerByDistrict,
+      maxScore, bodyMat, crystalMat, haloMat, ringMat, itemByKey: new Map(cat.items.map((i) => [i.key, i])),
+    };
+  }
+}
+
+/* 핀 라벨 */
+function rebuildLabels() {
+  labelsRoot.innerHTML = '';
+  labels = [];
+  const catId = state.category;
+  const rt = catRuntime[catId];
+  if (!rt) return;
+  const sorted = [...rt.cat.items].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
+  for (const item of sorted) {
+    const beacon = rt.beacons.find((b) => b.item.key === item.key);
+    if (!beacon) continue;
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'pin';
+    el.dataset.key = item.key;
+    el.style.setProperty('--pin-color', CAT_VISUAL[catId].color);
+    el.innerHTML = `<span class="pin-body"><span class="pin-rank"></span><span class="pin-name">${esc(item.name)}</span><span class="pin-dl"></span></span><span class="pin-line"></span><span class="pin-dot"></span>`;
+    el.addEventListener('click', (e) => { e.stopPropagation(); selectItem(item, { fly: true, source: 'label' }); });
+    labelsRoot.appendChild(el);
+    labels.push({ item, el, rkEl: el.querySelector('.pin-rank'), dlEl: el.querySelector('.pin-dl'), beacon, lastContent: '' });
+  }
+  updateLabelContent();
+}
+
+function labelDelta(item, wi) {
+  const s = itemAt(item, wi);
+  if (!s) return null;
+  const prev = wi > 0 ? itemAt(item, wi - 1) : null;
+  if (!prev) return wi === state.weeks.length - 1 ? item.rank_delta : null;
+  return prev.rank - s.rank;
+}
+
+function updateLabelContent() {
+  const wi = state.weekIndex;
+  for (const L of labels) {
+    const s = itemAt(L.item, wi);
+    const rank = s ? s.rank : null;
+    const d = labelDelta(L.item, wi);
+    const key = `${rank}|${d}|${state.selectedKey === L.item.key}`;
+    if (L.lastContent === key) continue;
+    L.lastContent = key;
+    L.rkEl.textContent = rank != null ? pad2(rank) : '–';
+    L.dlEl.innerHTML = rank != null ? deltaHtml(d) : '';
+    L.el.classList.toggle('top1', rank === 1);
+    L.el.classList.toggle('selected', state.selectedKey === L.item.key);
+  }
+}
+
+/* ================================================================== */
+/* 7. 테마 상태 & 적용                                                 */
+/* ================================================================== */
+const themeCur = {
+  zenith: new THREE.Color(), mid: new THREE.Color(), horizon: new THREE.Color(), low: new THREE.Color(), flat: new THREE.Color(),
+  sunDisc: new THREE.Color(), sunHalo: new THREE.Color(), sunColor: new THREE.Color(), sunDir: new THREE.Vector3(),
+  sunStrength: 1, sunSize: 0.028,
+  fogColor: new THREE.Color(), fogDensity: 0.000023,
+  waterDeep: new THREE.Color(), waterMid: new THREE.Color(), waterShallow: new THREE.Color(),
+  hemiSky: new THREE.Color(), hemiGround: new THREE.Color(), hemiInt: 1,
+  ambientColor: new THREE.Color(), ambientInt: 0.5,
+  dirColor: new THREE.Color(), dirInt: 2.5,
+  ground: new THREE.Color(), plateBase: new THREE.Color(), plateTop: new THREE.Color(), wall: new THREE.Color(),
+  edgeColor: new THREE.Color(), edgeOpacity: 0.2,
+  riverRim: new THREE.Color(), bridge: new THREE.Color(), bridgeLight: new THREE.Color(),
+  rimColor: new THREE.Color(), rimStrength: 0.7, windowColor: new THREE.Color(), windowGlow: 1.5, windowDensity: 0.86,
+  exposure: 1.06, plateMappedMix: 0.34,
+};
+let themeTarget = THEME_DEFS.sunset;
+const COLOR_KEYS = ['zenith', 'mid', 'horizon', 'low', 'flat', 'sunDisc', 'sunHalo', 'sunColor', 'fogColor', 'waterDeep', 'waterMid', 'waterShallow', 'hemiSky', 'hemiGround', 'ambientColor', 'dirColor', 'ground', 'plateBase', 'plateTop', 'wall', 'edgeColor', 'riverRim', 'bridge', 'bridgeLight', 'rimColor', 'windowColor'];
+const SCALAR_KEYS = ['sunStrength', 'sunSize', 'fogDensity', 'hemiInt', 'ambientInt', 'dirInt', 'edgeOpacity', 'rimStrength', 'windowGlow', 'windowDensity', 'exposure', 'plateMappedMix'];
+const THEME_COLOR_MAP = {
+  zenith: 'skyZenith', mid: 'skyMid', horizon: 'skyHorizon', low: 'skyLow', flat: 'skyFlat', fogColor: 'fogColor',
+  waterDeep: 'waterDeep', waterMid: 'waterMid', waterShallow: 'waterShallow', hemiSky: 'hemiSky', hemiGround: 'hemiGround',
+  ambientColor: 'ambientColor', dirColor: 'dirColor', ground: 'ground', plateBase: 'plateBase', plateTop: 'plateTop',
+  wall: 'wall', edgeColor: 'edgeColor', riverRim: 'riverRim', bridge: 'bridge', bridgeLight: 'bridgeLight',
+  rimColor: 'rimColor', windowColor: 'windowColor', sunDisc: 'sunDisc', sunHalo: 'sunHalo', sunColor: 'sunColor',
+};
+
+function setThemeCurFrom(t) {
+  for (const k of COLOR_KEYS) themeCur[k].set(t[THEME_COLOR_MAP[k]]);
+  themeCur.sunDir.copy(dirFromAzEl(t.sunAz, t.sunEl));
+  for (const k of SCALAR_KEYS) themeCur[k] = t[k];
+}
+setThemeCurFrom(THEME_DEFS.sunset);
+const _c1 = new THREE.Color(), _c2 = new THREE.Color(), _v1 = new THREE.Vector3();
+
+function lerpTheme(dt) {
+  const k = 1 - Math.exp(-dt * 3.0);
+  const t = themeTarget;
+  for (const ck of COLOR_KEYS) {
+    _c1.set(t[THEME_COLOR_MAP[ck]]);
+    themeCur[ck].lerp(_c1, k);
+  }
+  const sd = dirFromAzEl(t.sunAz, t.sunEl);
+  themeCur.sunDir.lerp(sd, k).normalize();
+  for (const sk of SCALAR_KEYS) themeCur[sk] = damp(themeCur[sk], t[sk], 3.0, dt);
+}
+
+function applyThemeAndFx(dt) {
+  fx.height = damp(fx.height, state.toggles.height ? 1 : 0, 5.0, dt);
+  fx.waves = damp(fx.waves, state.toggles.waves ? 1 : 0, 5.0, dt);
+  fx.glint = damp(fx.glint, state.toggles.glint ? 1 : 0, 5.0, dt);
+  fx.sky = damp(fx.sky, state.toggles.sky ? 1 : 0, 5.0, dt);
+  fx.fog = damp(fx.fog, state.toggles.fog ? 1 : 0, 5.0, dt);
+  fx.windows = damp(fx.windows, state.toggles.windows ? 1 : 0, 5.0, dt);
+  fx.spires = damp(fx.spires, state.toggles.spires ? 1 : 0, 5.0, dt);
+
+  // sky
+  skyUniforms.uZenith.value.copy(themeCur.zenith);
+  skyUniforms.uMid.value.copy(themeCur.mid);
+  skyUniforms.uHorizon.value.copy(themeCur.horizon);
+  skyUniforms.uLow.value.copy(themeCur.low);
+  skyUniforms.uFlat.value.copy(themeCur.flat);
+  skyUniforms.uSunDir.value.copy(themeCur.sunDir);
+  skyUniforms.uSunDisc.value.copy(themeCur.sunDisc);
+  skyUniforms.uSunHalo.value.copy(themeCur.sunHalo);
+  skyUniforms.uSunColor.value.copy(themeCur.sunColor);
+  skyUniforms.uSunSize.value = themeCur.sunSize;
+  skyUniforms.uFogColor.value.copy(themeCur.fogColor);
+  skyUniforms.uStrength.value = themeCur.sunStrength * fx.sky;
+  skyUniforms.uSkyOn.value = fx.sky;
+  skyUniforms.uTime.value = shared.time.value;
+
+  // water
+  waterUniforms.uTime.value = shared.time.value;
+  waterUniforms.uCamPos.value.copy(camera.position);
+  waterUniforms.uWaveAmp.value = fx.waves;
+  waterUniforms.uFresnel.value = fx.glint;
+  waterUniforms.uGlint.value = fx.glint * (0.55 + 0.45 * themeCur.sunStrength);
+  waterUniforms.uSunDir.value.copy(themeCur.sunDir);
+  waterUniforms.uSunColor.value.copy(themeCur.sunColor);
+  waterUniforms.uDeep.value.copy(themeCur.waterDeep);
+  waterUniforms.uMid.value.copy(themeCur.waterMid);
+  waterUniforms.uSkyZenith.value.copy(themeCur.zenith);
+  waterUniforms.uSkyMid.value.copy(themeCur.mid);
+  waterUniforms.uSkyHorizon.value.copy(themeCur.horizon);
+  waterUniforms.uFogColor.value.copy(themeCur.fogColor);
+  waterUniforms.uFogDensity.value = themeCur.fogDensity * fx.fog;
+
+  // fog & lights
+  scene.fog.color.copy(themeCur.fogColor);
+  scene.fog.density = themeCur.fogDensity * fx.fog;
+  hemiLight.color.copy(themeCur.hemiSky);
+  hemiLight.groundColor.copy(themeCur.hemiGround);
+  hemiLight.intensity = themeCur.hemiInt;
+  ambientLight.color.copy(themeCur.ambientColor);
+  ambientLight.intensity = themeCur.ambientInt;
+  sunLight.color.copy(themeCur.dirColor);
+  sunLight.intensity = themeCur.dirInt;
+  sunLight.position.copy(themeCur.sunDir).multiplyScalar(32000).add(_v1.set(0, 0, 1500));
+  sunLight.target.position.set(0, 0, 1500);
+  sunLight.target.updateMatrixWorld();
+
+  renderer.toneMappingExposure = state.toggles.shadows ? themeCur.exposure : 1.0;
+
+  // world materials
+  groundMat.color.copy(themeCur.ground);
+  plateBaseMat.color.copy(themeCur.plateBase);
+  riverRimMat.color.copy(themeCur.riverRim);
+  riverRimMat.opacity = 0.52 * Math.max(0.35, themeCur.sunStrength);
+  bridgeDeckMat.color.copy(themeCur.bridge);
+  bridgeLightMat.color.copy(themeCur.bridgeLight);
+
+  shared.winGlow.value = themeCur.windowGlow * fx.windows;
+  shared.winColor.value.copy(themeCur.windowColor);
+  shared.winDensity.value = themeCur.windowDensity;
+  shared.rimColor.value.copy(themeCur.rimColor);
+  shared.rimStrength.value = fx.windows * themeCur.rimStrength;
+}
+
+/* ================================================================== */
+/* 8. 높이 · 색 · 스파이어 애니메이션                                   */
+/* ================================================================== */
+function districtTargetHeight(d) {
+  const catId = state.category;
+  const rt = catRuntime[catId];
+  const wi = state.weekIndex;
+  let bonus = 0;
+  if (rt) {
+    if (catId === 'realestate') {
+      const item = rt.districtItems[d.name];
+      if (item) {
+        const s = itemAt(item, wi);
+        if (s) bonus = 18 + 160 * Math.pow(clamp(s.score / rt.maxScore, 0, 1.1), 0.9);
+      }
+    } else {
+      let sum = 0;
+      for (const it of rt.itemsByDistrict[d.name] || []) {
+        const s = itemAt(it, wi);
+        if (s) sum += s.score;
+      }
+      if (sum > 0) bonus = 8 + 58 * Math.pow(Math.min(1, sum / (rt.maxScore * 2.2)), 0.8);
+    }
+  }
+  return 11 + bonus * clamp(fx.height, 0, 1);
+}
+
+function updateDistricts(dt) {
+  const rt = catRuntime[state.category];
+  const kc = 1 - Math.exp(-dt * 3.0);
+  const accent = rt ? rt.accent : _c2.set('#ffae5e');
+  const wi = state.weekIndex;
+  for (const d of districts) {
+    d.targetH = districtTargetHeight(d);
+    d.curH = damp(d.curH, d.targetH, 3.4, dt);
+    d.upperMesh.scale.y = Math.max(2, d.curH);
+    d.topY = PLATE_BASE_H + d.curH;
+    if (d.buildingSets) for (const set of d.buildingSets) set.mesh.position.y = d.topY;
+
+    let mapped = false;
+    if (rt) {
+      if (state.category === 'realestate') {
+        const item = rt.districtItems[d.name];
+        mapped = !!(item && itemAt(item, wi));
+      } else {
+        mapped = (rt.itemsByDistrict[d.name] || []).some((it) => itemAt(it, wi));
+      }
+    }
+    d.mappedNow = mapped;
+    _c1.copy(themeCur.plateTop);
+    if (mapped) _c1.lerp(accent, themeCur.plateMappedMix).multiplyScalar(1.05);
+    let selectedHere = false;
+    if (state.selectedKey && rt) {
+      const sel = rt.itemByKey.get(state.selectedKey);
+      if (sel && sel.district === d.name) { _c1.lerp(accent, 0.11); selectedHere = true; }
+    }
+    d.roofMat.color.lerp(_c1, kc);
+    d.wallMat.color.lerp(themeCur.wall, kc);
+    // 가장자리 라인: 매핑된 구는 카테고리 색으로 또렷하게
+    _c2.copy(themeCur.edgeColor);
+    if (mapped) _c2.lerp(accent, 0.42);
+    d.edgeMat.color.lerp(_c2, kc);
+    const targetEdgeOp = selectedHere ? 0.9 : (mapped ? Math.max(themeCur.edgeOpacity * 2.0, 0.42) : themeCur.edgeOpacity);
+    d.edgeMat.opacity = damp(d.edgeMat.opacity, targetEdgeOp, 3.5, dt);
+  }
+}
+
+function updateBeacons(dt) {
+  const rt = catRuntime[state.category];
+  if (!rt) return;
+  const wi = state.weekIndex;
+  const tNow = shared.time.value;
+
+  for (const b of rt.beacons) {
+    const d = b.district;
+    const s = itemAt(b.item, wi);
+    const prev = wi > 0 ? itemAt(b.item, wi - 1) : null;
+    const delta = (s && prev) ? prev.rank - s.rank : (s && wi === state.weeks.length - 1 ? b.item.rank_delta : null);
+    let targetH = 14;
+    if (s) {
+      const norm = clamp(s.score / rt.maxScore, 0, 1.1);
+      const base = b.isDistrictItem ? (46 + 330 * Math.pow(norm, 0.9)) : (70 + 630 * Math.pow(norm, 0.9));
+      targetH = 14 + base * clamp(fx.height, 0, 1);
+    }
+    b.curH = damp(b.curH, targetH, 3.2, dt);
+    b.group.position.set(b.x, d.topY, b.z);
+
+    b.body.scale.y = b.curH;
+    b.crystal.position.y = b.curH + 12;
+    b.halo.position.y = b.curH + 14;
+    const pulse = 0.85 + 0.15 * Math.sin(tNow * 2.2 + b.x * 0.001);
+    b.halo.scale.setScalar(pulse);
+
+    // 가는 빛 핀 (모든 순위 지점)
+    b.pin.scale.y = b.curH * 1.12 + 320;
+    b.pin.position.y = 0;
+    const mover = s && delta != null && Math.abs(delta) >= 2;
+    const activeMover = mover && fx.spires > 0.02;
+    b.pinMat.color.copy(activeMover ? _c2.set(delta > 0 ? '#ffd56b' : '#ff7d95') : rt.accent);
+    b.pinMat.opacity = (0.42 + 0.10 * pulse + (b.item.key === state.selectedKey ? 0.22 : 0)) + (activeMover ? 0.24 * fx.spires : 0);
+
+    // 급등/급락 빛기둥
+    b.beam.visible = activeMover;
+    if (activeMover) {
+      b.beam.position.y = 0;
+      b.beam.scale.y = b.curH * 1.28 + 440;
+      b.beamMat.color.set(delta > 0 ? '#ffd56b' : '#ff7d95');
+      b.beamMat.opacity = fx.spires * (0.16 + 0.22 * clamp(Math.abs(delta) / 6, 0.4, 1)) * (0.82 + 0.18 * Math.sin(tNow * 2.8 + b.x * 0.002));
+    }
+    if (b.ring) b.ring.scale.setScalar(0.9 + 0.12 * Math.sin(tNow * 2.0 + b.x * 0.001));
+  }
+}
+
+const _proj = new THREE.Vector3();
+function updateLabels() {
+  if (!labels.length) return;
+  const W = window.innerWidth, H = window.innerHeight;
+  const wi = state.weekIndex;
+  const candidates = [];
+  for (const L of labels) {
+    const s = itemAt(L.item, wi);
+    if (!s) { L.el.style.display = 'none'; continue; }
+    const b = L.beacon;
+    const anchorY = b.district.topY + b.curH + 26;
+    _proj.set(b.x, anchorY, b.z).project(camera);
+    const inFront = _proj.z > -1 && _proj.z < 1;
+    const sx = (_proj.x * 0.5 + 0.5) * W;
+    const sy = (-_proj.y * 0.5 + 0.5) * H;
+    const onScreen = inFront && sx > 44 && sx < W - 44 && sy > 64 && sy < H - 78;
+    const dist = camera.position.distanceTo(_v1.set(b.x, anchorY, b.z));
+    candidates.push({ L, s, sx, sy, onScreen, dist, selected: L.item.key === state.selectedKey });
+    L.el.style.display = 'none';
+  }
+  candidates.sort((a, b) => (Number(b.selected) - Number(a.selected)) || (a.s.rank - b.s.rank));
+  const placed = [];
+  for (const c of candidates) {
+    if (!c.onScreen) continue;
+    const show = c.selected || c.s.rank <= 8 || (c.dist < 5200 && c.s.rank <= 14);
+    if (!show) continue;
+    const w = 28 + Math.min(c.L.item.name.length, 18) * 11 + 24;
+    const h = 62; // body + line + dot
+    const rect = { l: c.sx - w / 2, r: c.sx + w / 2, t: c.sy - h, b: c.sy + 2 };
+    if (!c.selected) {
+      const hit = placed.some((p) => !(rect.r < p.l - 4 || rect.l > p.r + 4 || rect.b < p.t - 4 || rect.t > p.b + 6));
+      if (hit) continue;
+    }
+    placed.push(rect);
+    c.L.el.style.display = '';
+    c.L.el.style.transform = `translate(${c.sx.toFixed(1)}px, ${c.sy.toFixed(1)}px) translate(-50%, -100%)`;
+  }
+}
+
+/* ================================================================== */
+/* 9. 상세 카드                                                         */
+/* ================================================================== */
+function sparklineSvg(item, wi) {
+  const weeks = state.weeks;
+  const vals = item.series.map((s) => (s && typeof s.rank === 'number' ? s.rank : null));
+  const nums = vals.filter((v) => v != null);
+  if (!nums.length) return '<div class="d-note">주간 히스토리가 없습니다.</div>';
+  const maxRank = Math.max(10, ...nums);
+  const W = 320, H = 118, padL = 10, padR = 10, padT = 16, padB = 22;
+  const n = weeks.length;
+  const X = (i) => padL + (i / Math.max(1, n - 1)) * (W - padL - padR);
+  const Y = (r) => padT + ((r - 1) / Math.max(1, maxRank - 1)) * (H - padT - padB);
+  let segs = [], seg = [];
+  for (let i = 0; i < n; i++) {
+    if (vals[i] == null) { if (seg.length > 1) segs.push(seg); seg = []; }
+    else seg.push([X(i), Y(vals[i]), i, vals[i]]);
+  }
+  if (seg.length > 1) segs.push(seg);
+  const path = segs.map((sg) => `<polyline points="${sg.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+  const area = segs.map((sg) => {
+    if (sg.length < 2) return '';
+    const top = sg.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+    const base = H - padB;
+    return `<polygon points="${sg[0][0].toFixed(1)},${base} ${top} ${sg[sg.length - 1][0].toFixed(1)},${base}" fill="url(#sparkGrad)" opacity="0.5"/>`;
+  }).join('');
+  let dots = '';
+  for (let i = 0; i < n; i++) {
+    if (vals[i] == null) continue;
+    const cur = i === wi;
+    dots += `<circle cx="${X(i).toFixed(1)}" cy="${Y(vals[i]).toFixed(1)}" r="${cur ? 4.5 : 2.8}" fill="${cur ? 'var(--accent)' : 'var(--glass-strong)'}" stroke="var(--accent)" stroke-width="1.8"/>`;
+    if (cur) {
+      const anchor = i >= n - 2 ? 'end' : (i === 0 ? 'start' : 'middle');
+      dots += `<text x="${X(i).toFixed(1)}" y="${(Y(vals[i]) - 9).toFixed(1)}" text-anchor="${anchor}" font-size="11" font-weight="800" fill="var(--ink)">#${vals[i]}</text>`;
+    }
+  }
+  const grid = `<line x1="${padL}" y1="${Y(1).toFixed(1)}" x2="${W - padR}" y2="${Y(1).toFixed(1)}" stroke="var(--line)" stroke-dasharray="3 4" stroke-width="1"/>
+    <line x1="${padL}" y1="${(H - padB).toFixed(1)}" x2="${W - padR}" y2="${(H - padB).toFixed(1)}" stroke="var(--line)" stroke-width="1"/>
+    <text x="${padL}" y="${(Y(1) - 4).toFixed(1)}" font-size="9" fill="var(--ink-faint)">1위</text>
+    <text x="${W - padR}" y="${(Y(maxRank) + 11).toFixed(1)}" text-anchor="end" font-size="9" fill="var(--ink-faint)">${maxRank}위</text>
+    <text x="${padL}" y="${H - 6}" font-size="9" fill="var(--ink-faint)">${shortDate(weeks[0])}</text>
+    <text x="${W - padR}" y="${H - 6}" text-anchor="end" font-size="9" fill="var(--ink-faint)">${shortDate(weeks[n - 1])}</text>`;
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 8주 순위 추이">
+    <defs><linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.40"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0"/>
+    </linearGradient></defs>
+    ${grid}${area}${path}${dots}</svg>`;
+}
+
+function renderDetail(item) {
+  const cat = state.cats[state.category];
+  const rt = catRuntime[state.category];
+  const wi = state.weekIndex;
+  const s = itemAt(item, wi);
+  const prev = wi > 0 ? itemAt(item, wi - 1) : null;
+  const delta = s ? (prev ? prev.rank - s.rank : (wi === state.weeks.length - 1 ? item.rank_delta : null)) : null;
+  const detail = $('#detail');
+  const body = $('#detailBody');
+  const kindLabel = { district: '자치구', neighborhood: '동네', landmark: '명소', hospital: '심평원 검증' }[item.kind] || '서울';
+  const rankNow = s ? s.rank : null;
+  const scoreNow = s ? s.score : null;
+
+  let html = `
+    <div class="d-top">
+      <span class="d-chip">${esc(cat.label)} · ${esc(cat.title)}</span>
+      <span class="d-chip kind">${kindLabel}</span>
+      <span class="d-chip kind">전국 ${cat.total ?? '—'}곳 중</span>
+    </div>
+    <h2 class="d-name">${esc(item.name)}</h2>
+    <div class="d-district">서울 ${esc(item.district || '')}${item.district ? ' · ' : ''}GenRank AI 추천 순위 · ${esc(cat.week_start)} 에디션</div>
+    <div class="d-rank-row">
+      <div class="d-rank">${rankNow != null ? `#${rankNow}` : '—'}<small>위</small></div>
+      <div>${rankNow != null ? deltaPill(delta) : '<span class="d-delta flat">이 주에는 30위 밖</span>'}</div>
+      <div class="d-score"><b>${fmtScore(scoreNow)}</b><span>GenRank 점수</span></div>
+    </div>`;
+
+  if (rankNow == null) {
+    html += `<p class="d-note">선택한 주차(${esc(state.weeks[wi])})의 GenRank 히스토리 상위 30위 안에 들지 않아 지도에서 잠시 숨김 처리됩니다. 슬라이더를 최신 주차로 옮기면 최신 순위를 볼 수 있습니다.</p>`;
+  }
+
+  if (item.hira) {
+    const h = item.hira;
+    const etc = [h.mdeptSdrCnt ? `의과 ${h.mdeptSdrCnt}명` : '', h.detySdrCnt ? `치과 ${h.detySdrCnt}명` : '', h.cmdcSdrCnt ? `한방 ${h.cmdcSdrCnt}명` : ''].filter(Boolean).join(' · ');
+    html += `<div class="d-section">
+      <div class="hira">
+        <div class="hira-head"><span class="seal">✓</span>건강보험심사평가원 공식 데이터 · 병원정보서비스(15001698)</div>
+        <div class="hira-big">
+          <div class="hb"><span>전문의 (과목별)</span><b>${h.specialists ?? '—'}<small>명</small></b></div>
+          <div class="hb"><span>총 의사 수</span><b>${h.drTotCnt ?? '—'}<small>명</small></b></div>
+        </div>
+        <dl class="hira-rows">
+          <div><dt>종별</dt><dd>${esc(h.clCdNm || '—')}</dd></div>
+          <div><dt>전문의</dt><dd>${h.specialists ?? '—'}명${etc ? ` (${etc})` : ''}</dd></div>
+          <div><dt>주소</dt><dd>${esc(h.addr || '—')}</dd></div>
+          <div><dt>전화</dt><dd>${esc(h.telno || '—')}</dd></div>
+          <div><dt>개원</dt><dd>${esc(h.estbDd || '—')}</dd></div>
+          <div><dt>심평원</dt><dd>${esc(h.name || '')}</dd></div>
+        </dl>
+        <div class="hira-sub">출처: 건강보험심사평가원. GenRank AI 순위와 심평원 공식 의사·전문의 수를 같은 카드에서 나란히 비교합니다. 지도 좌표도 심평원 API의 XPos·YPos(경도·위도)를 그대로 사용했습니다.</div>
+      </div>
+    </div>`;
+  }
+
+  html += `<div class="d-section">
+    <h3>최근 8주 순위 추이 <span>위로 갈수록 높은 순위 · 주차 클릭 시 이동</span></h3>
+    ${sparklineSvg(item, wi)}
+    <div class="d-weeks">${state.weeks.map((w, i) => {
+      const v = itemAt(item, i);
+      return `<button type="button" class="d-week${i === wi ? ' cur' : ''}" data-wi="${i}"><span>${shortDate(w)}</span><b>${v ? `#${v.rank}` : '—'}</b></button>`;
+    }).join('')}</div>
+  </div>`;
+
+  if (rt) {
+    const mates = (rt.itemsByDistrict[item.district] || []).filter((x) => x.key !== item.key && itemAt(x, wi));
+    if (mates.length) {
+      mates.sort((a, b) => (itemAt(a, wi).rank - itemAt(b, wi).rank));
+      html += `<div class="d-section"><h3>${esc(item.district)}의 다른 서울 항목 <span>${mates.length}곳</span></h3>
+        <div class="d-list">${mates.slice(0, 5).map((x) => {
+          const xs = itemAt(x, wi);
+          return `<button type="button" class="d-list-item" data-goto="${esc(x.key)}"><b>#${xs.rank}</b>${esc(x.name)}<span class="li-dist">${esc(x.kind === 'hospital' ? '병원' : x.kind === 'neighborhood' ? '동네' : x.kind === 'district' ? '자치구' : '명소')}</span></button>`;
+        }).join('')}</div></div>`;
+    }
+  }
+
+  html += `<div class="d-links">
+    <a class="primary" href="https://www.genrank.com/ko-kr/e/${encodeURIComponent(item.slug || item.name)}" target="_blank" rel="noopener">GenRank.com에서 보기 ↗</a>
+    <button type="button" id="copyLinkBtn">🔗 이 화면 링크 복사</button>
+  </div>
+  <p class="d-note">출처: GenRank.com (${esc(cat.week_start)} 에디션 · ${esc(cat.key)})${item.hira ? ' · 출처: 건강보험심사평가원' : ''}. GenRank 순위는 전국 기준이며, 3D 지도에는 서울에 있는 항목만 좌표로 매핑했습니다(서울 매핑 ${cat.mappedCount}/${cat.rankingCount}).</p>`;
+
+  body.innerHTML = html;
+  detail.hidden = false;
+  detail.scrollTop = 0;
+  detail.querySelectorAll('[data-wi]').forEach((b) => b.addEventListener('click', () => setWeekIndex(+b.dataset.wi, { stop: true })));
+  detail.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => {
+    const it = rt.itemByKey.get(b.dataset.goto);
+    if (it) selectItem(it, { fly: true, source: 'detail' });
+  }));
+  const copyBtn = detail.querySelector('#copyLinkBtn');
+  if (copyBtn) copyBtn.addEventListener('click', copyShareLink);
+}
+
+function renderDistrictSummary(d) {
+  const cat = state.cats[state.category];
+  const rt = catRuntime[state.category];
+  const wi = state.weekIndex;
+  const items = ((rt && rt.itemsByDistrict[d.name]) || [])
+    .map((it) => ({ it, s: itemAt(it, wi) })).filter((x) => x.s).sort((a, b) => a.s.rank - b.s.rank);
+  const detail = $('#detail');
+  let html = `<div class="d-top"><span class="d-chip">서울 25개 자치구</span><span class="d-chip kind">${esc(cat.label)} 탭</span></div>
+    <h2 class="d-name">${esc(d.name)}</h2>
+    <div class="d-district">GenRank 순위는 전국 기준 · 지도에는 서울 항목만 매핑</div>`;
+  if (items.length) {
+    html += `<div class="d-rank-row"><div class="d-rank">${items.length}<small>곳</small></div><div class="d-score"><b>#${items[0].s.rank}</b><span>이 구 최고 순위</span></div></div>
+      <div class="d-section"><h3>${esc(cat.label)} · ${esc(d.name)}에 매핑된 GenRank 항목</h3><div class="d-list">${items.slice(0, 12).map(({ it, s }) => `<button type="button" class="d-list-item" data-goto="${esc(it.key)}"><b>#${s.rank}</b>${esc(it.name)}<span class="li-dist">${it.kind === 'hospital' ? '병원' : it.kind === 'district' ? '자치구' : it.kind === 'neighborhood' ? '동네' : '명소'}</span></button>`).join('')}</div></div>`;
+  } else {
+    html += `<div class="d-section"><p class="d-note">이 탭(${esc(cat.label)})의 상위 60위 안에는 ${esc(d.name)}에 매핑되는 GenRank 항목이 없습니다. 다른 탭을 눌러 보거나 빛기둥을 클릭해 보세요.</p></div>`;
+  }
+  html += `<div class="d-links"><a class="primary" href="https://www.genrank.com/ko-kr/c/${esc(cat.key)}" target="_blank" rel="noopener">GenRank.com ${esc(cat.label)} 순위 전체 보기 ↗</a></div>`;
+  detail.querySelector('#detailBody').innerHTML = html;
+  detail.hidden = false;
+  detail.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => {
+    const it = rt.itemByKey.get(b.dataset.goto);
+    if (it) selectItem(it, { fly: true, source: 'district-card' });
+  }));
+}
+
+async function copyShareLink() {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    showToast('링크를 복사했습니다: ' + location.hash);
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = location.href; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); showToast('링크를 복사했습니다'); } catch (_) { showToast('주소창의 링크를 복사해 주세요'); }
+    ta.remove();
+  }
+}
+
+function hideDetail() {
+  $('#detail').hidden = true;
+  state.selectedKey = null;
+  updateLabelContent();
+}
+
+/* ================================================================== */
+/* 10. 카메라 이동 · 선택                                               */
+/* ================================================================== */
+let camTween = null;
+function flyTo(pos, target, dur = 1.6) {
+  camTween = {
+    t0: performance.now(), dur: dur * 1000,
+    fromPos: camera.position.clone(), toPos: pos.clone(),
+    fromTarget: controls.target.clone(), toTarget: target.clone(),
+  };
+}
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+function flyToItem(item) {
+  const [x, z] = project(item.lon, item.lat);
+  const d = item.district ? districtByName.get(item.district) : null;
+  const baseTop = d ? d.topY : 24;
+  let dist;
+  if (item.kind === 'district') dist = 2800;
+  else if (item.kind === 'hospital') dist = 1650;
+  else if (item.kind === 'neighborhood') dist = 2200;
+  else dist = 1850;
+  const focusY = Math.max(140, baseTop + 240);
+  const target = new THREE.Vector3(x, focusY, z);
+  const offsetDir = new THREE.Vector3(0.50, 0.60, 0.62).normalize();
+  flyTo(target.clone().addScaledVector(offsetDir, dist), target, 1.5);
+}
+
+function selectItem(item, { fly = true, source = 'ui', updateHash = true } = {}) {
+  if (!item) return;
+  if (state.category !== item._catId) {
+    const owner = CAT_ORDER.find((cid) => catRuntime[cid].itemByKey.has(item.key));
+    if (owner) setCategory(owner, { keepSelection: true, silent: true });
+  }
+  state.selectedKey = item.key;
+  hideSearch();
+  updateLabelContent();
+  renderDetail(item);
+  if (fly) flyToItem(item);
+  if (updateHash) history.replaceState(null, '', `#${state.category}/${item.key}`);
+  if (source !== 'tour') stopTour(true);
+}
+
+function selectDistrict(d) {
+  const rt = catRuntime[state.category];
+  if (state.category === 'realestate' && rt.districtItems[d.name]) {
+    selectItem(rt.districtItems[d.name], { fly: true, source: 'district' });
+    return;
+  }
+  state.selectedKey = null;
+  updateLabelContent();
+  renderDistrictSummary(d);
+  const target = new THREE.Vector3(d.x, Math.max(70, d.topY * 0.4 + 80), d.z);
+  const pos = target.clone().add(new THREE.Vector3(0.5, 0.62, 0.6).normalize().multiplyScalar(3100));
+  flyTo(pos, target, 1.35);
+  history.replaceState(null, '', `#${state.category}`);
+}
+
+/* ================================================================== */
+/* 11. 카테고리 · 주차 · 테마                                           */
+/* ================================================================== */
+function setCategory(catId, { keepSelection = false, silent = false } = {}) {
+  if (!state.cats || !state.cats[catId]) return;
+  state.category = catId;
+  document.querySelectorAll('.tab').forEach((b) => {
+    const on = b.dataset.cat === catId;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  for (const cid of CAT_ORDER) if (catRuntime[cid]) catRuntime[cid].group.visible = cid === catId;
+  if (!keepSelection) {
+    state.selectedKey = null;
+    $('#detail').hidden = true;
+    history.replaceState(null, '', `#${catId}`);
+  }
+  rebuildLabels();
+  updateAttribution();
+  updateLabelContent();
+  if (!silent) hideSearch();
+}
+
+function updateAttribution() {
+  const cat = state.cats?.[state.category];
+  if (!cat) return;
+  const wi = state.weekIndex;
+  const week = state.weeks[wi] || cat.week_start;
+  const isLatest = wi === state.weeks.length - 1;
+  let html = `<b>출처: GenRank.com</b> · ${esc(week)}${isLatest ? '' : ' (히스토리)'} · 전국 기준<span class="sep">·</span><a href="${esc(cat.url)}" target="_blank" rel="noopener">${esc(cat.key)}</a><br>서울 매핑 ${cat.mappedCount}/${cat.rankingCount}곳`;
+  if (state.category === 'healthcare') html += `<span class="sep">·</span><b>출처: 건강보험심사평가원</b> (15001698)`;
+  $('#attribution').innerHTML = html;
+}
+
+function updateTimelineUI() {
+  const wi = state.weekIndex;
+  const weeks = state.weeks;
+  const latest = weeks.length - 1;
+  $('#weekLabel').textContent = `${shortDate(weeks[wi])}${wi === latest ? ' · 최신' : ''}`;
+  $('#weekLabel').title = `${weeks[wi]} GenRank 에디션`;
+  const range = $('#weekRange');
+  range.max = String(latest);
+  range.value = String(wi);
+  $('#playBtn').textContent = state.playing ? '⏸' : '▶';
+  $('#playBtn').setAttribute('aria-label', state.playing ? '타임랩스 일시정지' : '주간 타임랩스 재생');
+}
+
+function setWeekIndex(wi, { stop = false } = {}) {
+  const max = Math.max(0, state.weeks.length - 1);
+  state.weekIndex = clamp(wi, 0, max);
+  if (stop) stopPlay();
+  updateTimelineUI();
+  updateAttribution();
+  updateLabelContent();
+  if (state.selectedKey) {
+    const rt = catRuntime[state.category];
+    const item = rt?.itemByKey.get(state.selectedKey);
+    if (item) renderDetail(item);
+  }
+}
+
+let playTimer = null;
+function startPlay() {
+  if (state.playing) return;
+  state.playing = true;
+  if (state.weekIndex >= state.weeks.length - 1) state.weekIndex = 0;
+  updateTimelineUI(); updateAttribution(); updateLabelContent();
+  if (state.selectedKey) { const it = catRuntime[state.category].itemByKey.get(state.selectedKey); if (it) renderDetail(it); }
+  playTimer = setInterval(() => {
+    const next = state.weekIndex + 1;
+    state.weekIndex = next > state.weeks.length - 1 ? 0 : next;
+    updateTimelineUI(); updateAttribution(); updateLabelContent();
+    if (state.selectedKey) { const it = catRuntime[state.category].itemByKey.get(state.selectedKey); if (it) renderDetail(it); }
+    if (state.weekIndex === state.weeks.length - 1) { clearInterval(playTimer); playTimer = null; state.playing = false; updateTimelineUI(); }
+  }, 1150);
+}
+function stopPlay() {
+  if (playTimer) clearInterval(playTimer);
+  playTimer = null; state.playing = false; updateTimelineUI();
+}
+
+function setTheme(theme, { silent = false } = {}) {
+  if (!THEME_DEFS[theme]) return;
+  state.theme = theme;
+  themeTarget = THEME_DEFS[theme];
+  document.body.dataset.theme = theme;
+  document.querySelectorAll('#themeSwitch button').forEach((b) => b.classList.toggle('active', b.dataset.theme === theme));
+  applyBuildingTheme(theme);
+  if (!silent) showToast({ day: '☀️ 낮 — 건축적 데이라이트', sunset: '🌇 노을 — 골든 아워', night: '🌃 야경 — 빛기둥 스카이라인' }[theme]);
+}
+
+/* ================================================================== */
+/* 12. 토글 드로어                                                      */
+/* ================================================================== */
+function setToggle(id, on) {
+  state.toggles[id] = !!on;
+  const sw = document.querySelector(`.switch[data-toggle="${id}"]`);
+  if (sw) sw.setAttribute('aria-checked', on ? 'true' : 'false');
+  if (id === 'shadows') applyShadowsToggle();
+}
+
+function applyShadowsToggle() {
+  const on = state.toggles.shadows;
+  sunLight.castShadow = on;
+  renderer.shadowMap.enabled = on;
+  renderer.toneMapping = on ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+  renderer.toneMappingExposure = on ? themeCur.exposure : 1.0;
+  scene.traverse((o) => {
+    if (o.isMesh && o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.needsUpdate = true; });
+  });
+}
+
+function buildTogglesUI() {
+  const wrap = $('#toggles');
+  wrap.innerHTML = TOGGLE_DEFS.map((t, i) => `
+    <div class="toggle-row" data-row="${t.id}">
+      <span class="t-num">${pad2(i + 1)}</span>
+      <div class="t-text"><span class="t-title">${esc(t.title)}</span><span class="t-sub">${esc(t.sub)}</span></div>
+      <button type="button" class="switch" role="switch" aria-checked="true" aria-label="${esc(t.title)}" data-toggle="${t.id}"></button>
+    </div>`).join('');
+  wrap.querySelectorAll('.toggle-row').forEach((row) => {
+    const id = row.dataset.row;
+    row.addEventListener('click', (e) => { if (e.target.closest('.switch')) return; setToggle(id, !state.toggles[id]); });
+  });
+  wrap.querySelectorAll('.switch').forEach((sw) => {
+    sw.addEventListener('click', (e) => { e.stopPropagation(); setToggle(sw.dataset.toggle, !state.toggles[sw.dataset.toggle]); });
+  });
+}
+
+function setDrawer(open) {
+  const dr = $('#drawer');
+  dr.classList.toggle('open', open);
+  dr.setAttribute('aria-hidden', open ? 'false' : 'true');
+  $('#drawerBtn').classList.toggle('active', open);
+  $('#drawerBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+/* ================================================================== */
+/* 13. 검색                                                            */
+/* ================================================================== */
+function allItems() {
+  const arr = [];
+  for (const cid of CAT_ORDER) {
+    const cat = state.cats[cid];
+    for (const item of cat.items) arr.push({ ...item, _catId: cid, _catLabel: cat.label, _item: item });
+  }
+  return arr;
+}
+let ALL_ITEMS = [];
+
+function hideSearch() {
+  const pop = $('#searchPop');
+  pop.hidden = true;
+  $('#searchResults').hidden = true;
+  $('#searchBtn').classList.remove('active');
+}
+function openSearch() {
+  const pop = $('#searchPop');
+  pop.hidden = false;
+  $('#searchBtn').classList.add('active');
+  $('#searchInput').focus();
+  if ($('#searchInput').value) runSearch($('#searchInput').value);
+}
+
+function runSearch(q) {
+  const box = $('#searchResults');
+  const query = q.trim().toLowerCase();
+  if (!query) { box.hidden = true; box.innerHTML = ''; return; }
+  const scored = [];
+  for (const it of ALL_ITEMS) {
+    const hay = `${it.name} ${it.district || ''} ${it.key} ${it._catLabel}`.toLowerCase();
+    if (!hay.includes(query)) continue;
+    let score = 0;
+    if (it.name.toLowerCase().startsWith(query)) score += 100;
+    else if (it.name.toLowerCase().includes(query)) score += 60;
+    if ((it.district || '').toLowerCase() === query) score += 30;
+    score += Math.max(0, 40 - (it.rank || 60));
+    scored.push({ it, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const top = scored.slice(0, 8);
+  if (!top.length) {
+    box.innerHTML = '<div class="search-empty">일치하는 서울 항목이 없습니다. 예: 관악구, 경복궁, 서울아산병원</div>';
+  } else {
+    box.innerHTML = top.map(({ it }) => `<button type="button" class="search-item" data-key="${esc(it.key)}" data-cat="${esc(it._catId)}">
+      <span class="sr-rank">#${it.rank}</span><span>${esc(it.name)}</span><span class="sr-cat">${esc(it._catLabel)}${it.district ? ' · ' + esc(it.district) : ''}</span></button>`).join('');
+    box.querySelectorAll('.search-item').forEach((b) => b.addEventListener('click', () => {
+      const it = ALL_ITEMS.find((x) => x.key === b.dataset.key && x._catId === b.dataset.cat);
+      if (it) {
+        $('#searchInput').value = '';
+        hideSearch();
+        if (state.category !== it._catId) setCategory(it._catId, { keepSelection: true, silent: true });
+        selectItem(it._item, { fly: true, source: 'search' });
+      }
+    }));
+  }
+  box.hidden = false;
+}
+
+/* ================================================================== */
+/* 14. 시연 투어                                                        */
+/* ================================================================== */
+const TOUR_HEROES = [
+  { cat: 'realestate', key: 'gwanak-gu', label: '주거 #1 관악구' },
+  { cat: 'shopping', key: 'shinsegae-gangnam', label: '쇼핑 #1 신세계백화점 강남점' },
+  { cat: 'cultural', key: 'national-museum-of-korea', label: '문화 #1 국립중앙박물관' },
+  { cat: 'travel', key: 'n-seoul-tower', label: '관광 #1 N서울타워' },
+  { cat: 'healthcare', key: 'HOSP_FIRST', label: '병원 #1' },
+];
+const TOUR_STEP_MS = 5600;
+
+function startTour() {
+  if (state.tour) { stopTour(); return; }
+  stopPlay();
+  setTheme('sunset', { silent: true });
+  state.tour = { idx: -1, timer: null };
+  $('#tourBtn').classList.add('running');
+  $('#tourBtn').innerHTML = '<span class="lbl-long">■ 투어 중지</span><span class="lbl-short">■</span>';
+  setDrawer(false);
+  runTourStep(0);
+}
+function runTourStep(idx) {
+  if (!state.tour) return;
+  if (idx >= TOUR_HEROES.length) {
+    stopTour(true);
+    showToast('시연 투어 완료 — 다시 보기: ▶ 시연 투어');
+    return;
+  }
+  state.tour.idx = idx;
+  const step = TOUR_HEROES[idx];
+  let item;
+  if (step.key === 'HOSP_FIRST') item = catRuntime.healthcare.cat.items[0];
+  else item = catRuntime[step.cat].itemByKey.get(step.key) || catRuntime[step.cat].cat.items[0];
+  if (!item) { runTourStep(idx + 1); return; }
+  if (state.weekIndex !== state.weeks.length - 1) setWeekIndex(state.weeks.length - 1);
+  setCategory(step.cat, { keepSelection: true, silent: true });
+  selectItem(item, { fly: true, source: 'tour', updateHash: false });
+  $('#tourBanner').hidden = false;
+  $('#tourText').textContent = `시연 투어 ${idx + 1}/${TOUR_HEROES.length} · ${step.label}`;
+  state.tour.timer = setTimeout(() => runTourStep(idx + 1), TOUR_STEP_MS);
+}
+function stopTour(silent = false) {
+  if (!state.tour) return;
+  clearTimeout(state.tour.timer);
+  state.tour = null;
+  $('#tourBtn').classList.remove('running');
+  $('#tourBtn').innerHTML = '<span class="lbl-long">▶ 시연 투어</span><span class="lbl-short">▶</span>';
+  $('#tourBanner').hidden = true;
+  if (!silent && state.loaded) showToast('시연 투어를 중지했습니다');
+}
+
+/* ================================================================== */
+/* 15. URL 해시                                                         */
+/* ================================================================== */
+function applyHash(hash) {
+  const raw = (hash || '').replace(/^#\/?/, '');
+  if (!raw) return false;
+  const [catPart, keyPart] = raw.split('/');
+  const catId = CAT_ORDER.includes(catPart) ? catPart : null;
+  if (!catId) return false;
+  if (!keyPart) { if (state.category !== catId) setCategory(catId); return true; }
+  const key = decodeURIComponent(keyPart);
+  const rt = catRuntime[catId];
+  let item = rt.itemByKey.get(key);
+  if (!item) item = rt.cat.items.find((it) => it.slug === key || it.name === key);
+  if (!item) return false;
+  if (state.category !== catId) setCategory(catId, { keepSelection: true, silent: true });
+  selectItem(item, { fly: true, source: 'hash', updateHash: true });
+  return true;
+}
+
+/* ================================================================== */
+/* 16. 포인터 클릭 (레이캐스터)                                         */
+/* ================================================================== */
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+let pointerDown = null;
+
+function pickAt(clientX, clientY) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const rt = catRuntime[state.category];
+  const targets = [...districtHitMeshes];
+  if (rt) for (const b of rt.beacons) targets.push(b.body);
+  const hits = raycaster.intersectObjects(targets, false);
+  if (!hits.length) return null;
+  const hit = hits[0];
+  if (hit.object.userData.beaconKey) {
+    const item = rt?.itemByKey.get(hit.object.userData.beaconKey);
+    if (item) return { type: 'item', item };
+  }
+  if (hit.object.userData.districtKey) {
+    const d = districtByKey.get(hit.object.userData.districtKey);
+    if (d) return { type: 'district', district: d };
+  }
+  return null;
+}
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  pointerDown = { x: e.clientX, y: e.clientY, t: performance.now() };
+  stopTour(true);
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!state.loaded || !pointerDown) return;
+  const dx = e.clientX - pointerDown.x, dy = e.clientY - pointerDown.y;
+  const dt = performance.now() - pointerDown.t;
+  pointerDown = null;
+  if (Math.hypot(dx, dy) > 7 || dt > 600) return;
+  if (e.button !== undefined && e.button !== 0) return;
+  const pick = pickAt(e.clientX, e.clientY);
+  if (!pick) return;
+  if (pick.type === 'item') selectItem(pick.item, { fly: true, source: 'raycast' });
+  else if (pick.type === 'district') selectDistrict(pick.district);
+});
+controls.addEventListener('start', () => { camTween = null; stopTour(true); });
+
+let lastHoverCheck = 0;
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!state.loaded || e.pointerType === 'touch' || pointerDown) return;
+  const now = performance.now();
+  if (now - lastHoverCheck < 110) return;
+  lastHoverCheck = now;
+  renderer.domElement.style.cursor = pickAt(e.clientX, e.clientY) ? 'pointer' : '';
+});
+
+/* ================================================================== */
+/* 17. UI 이벤트 연결                                                   */
+/* ================================================================== */
+function buildTabs() {
+  const tabs = $('#tabs');
+  tabs.innerHTML = CAT_ORDER.map((cid) => {
+    const cat = state.cats[cid];
+    const vis = CAT_VISUAL[cid];
+    return `<button type="button" class="tab${cid === state.category ? ' active' : ''}" role="tab" aria-selected="${cid === state.category}" data-cat="${cid}" style="--tab-color:${vis.color}" title="${esc(cat.label)} · 서울 매핑 ${cat.mappedCount}/${cat.rankingCount}">
+      <span class="dot"></span>${esc(cat.label)}<span class="cnt">${cat.mappedCount}</span></button>`;
+  }).join('');
+  tabs.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
+    stopTour(true);
+    if (state.category === b.dataset.cat) return;
+    setCategory(b.dataset.cat);
+    flyTo(LANDING.position, LANDING.target, 1.05);
+  }));
+}
+
+function wireUI() {
+  $('#themeSwitch').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.theme)));
+  $('#tourBtn').addEventListener('click', startTour);
+  $('#tourStop').addEventListener('click', () => stopTour());
+  $('#drawerBtn').addEventListener('click', () => setDrawer(!$('#drawer').classList.contains('open')));
+  $('#drawerClose').addEventListener('click', () => setDrawer(false));
+  $('#detailClose').addEventListener('click', () => { hideDetail(); history.replaceState(null, '', `#${state.category}`); });
+  $('#presetFlat').addEventListener('click', () => { TOGGLE_DEFS.forEach((t) => setToggle(t.id, false)); showToast('플랫 모드 — 표현 레이어를 모두 껐습니다'); });
+  $('#presetFull').addEventListener('click', () => { TOGGLE_DEFS.forEach((t) => setToggle(t.id, true)); showToast('풀 옵션 — 8개 레이어 모두 켜짐'); });
+  $('#playBtn').addEventListener('click', () => { if (state.playing) stopPlay(); else startPlay(); });
+  $('#weekRange').addEventListener('input', (e) => setWeekIndex(+e.target.value, { stop: true }));
+  $('#searchBtn').addEventListener('click', () => { if ($('#searchPop').hidden) openSearch(); else hideSearch(); });
+  $('#searchInput').addEventListener('input', (e) => runSearch(e.target.value));
+  $('#searchInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { const first = $('#searchResults .search-item'); if (first) first.click(); }
+    else if (e.key === 'Escape') hideSearch();
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.dock-wrap')) hideSearch();
+    if (!e.target.closest('#drawer') && !e.target.closest('#drawerBtn')) setDrawer(false);
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { setDrawer(false); hideSearch(); if (state.tour) stopTour(); }
+    if (e.target.tagName === 'INPUT') return;
+    if (e.key === ' ') { e.preventDefault(); if (state.playing) stopPlay(); else startPlay(); }
+  });
+  window.addEventListener('resize', onResize);
+  window.addEventListener('hashchange', () => { if (state.loaded) applyHash(location.hash); });
+  setTimeout(() => $('#hint')?.classList.add('dim'), 6000);
+  const firstPointer = () => { $('#hint')?.classList.add('dim'); window.removeEventListener('pointerdown', firstPointer); };
+  window.addEventListener('pointerdown', firstPointer);
+}
+
+function onResize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setSize(w, h);
+}
+
+/* ================================================================== */
+/* 18. 메인 루프                                                        */
+/* ================================================================== */
+let lastTime = performance.now();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.1, Math.max(0.001, (now - lastTime) / 1000));
+  lastTime = now;
+  shared.time.value += dt;
+  skyMesh.position.copy(camera.position);
+
+  if (state.loaded) {
+    lerpTheme(dt);
+    applyThemeAndFx(dt);
+    if (camTween) {
+      const t = clamp((now - camTween.t0) / camTween.dur, 0, 1);
+      const e = easeInOut(t);
+      camera.position.lerpVectors(camTween.fromPos, camTween.toPos, e);
+      controls.target.lerpVectors(camTween.fromTarget, camTween.toTarget, e);
+      if (t >= 1) camTween = null;
+    }
+    controls.update();
+    updateDistricts(dt);
+    updateBeacons(dt);
+    updateLabels();
+  }
+  renderer.render(scene, camera);
+}
+
+/* ================================================================== */
+/* 19. 부트                                                             */
+/* ================================================================== */
+async function boot() {
+  buildTogglesUI();
+  wireUI();
+  try {
+    const [genrankRes, districtsRes, riverRes, hiraRes] = await Promise.all([
+      fetch('./data/seoul_genrank.json', { cache: 'no-cache' }),
+      fetch('./data/seoul_districts.geojson', { cache: 'no-cache' }),
+      fetch('./data/hanriver.json', { cache: 'no-cache' }),
+      fetch('./data/seoul_hira.json', { cache: 'no-cache' }).catch(() => null),
+    ]);
+    if (!genrankRes.ok) throw new Error('GenRank 데이터를 불러오지 못했습니다 (' + genrankRes.status + ')');
+    const genrank = await genrankRes.json();
+    const districtsGeo = await districtsRes.json();
+    const river = await riverRes.json();
+    let hira = null;
+    if (hiraRes && hiraRes.ok) hira = await hiraRes.json();
+
+    const bootHash = location.hash;
+    state.data = genrank;
+    state.cats = genrank.categories;
+    state.weeks = genrank.categories[state.category].weeks;
+    state.weekIndex = state.weeks.length - 1;
+    for (const cid of CAT_ORDER) for (const it of state.cats[cid].items) it._catId = cid;
+
+    buildDistricts(districtsGeo);
+    buildRiver(river);
+    buildCityBuildings();
+    initCategoryRuntime(genrank);
+    ALL_ITEMS = allItems();
+
+    buildTabs();
+    setCategory(state.category, { silent: true });
+    for (const cid of CAT_ORDER) catRuntime[cid].group.visible = cid === state.category;
+    updateTimelineUI();
+    updateAttribution();
+    setTheme('sunset', { silent: true });
+
+    // 초기 상태를 목표 테마·높이로 즉시 수렴시켜(저프레임 환경에서도) 첫 화면부터 완성된 모습 보장
+    for (let i = 0; i < 160; i++) {
+      lerpTheme(0.1); applyThemeAndFx(0.1); updateDistricts(0.1); updateBeacons(0.1);
+    }
+    state.loaded = true;
+    $('#loading').classList.add('done');
+    setTimeout(() => { const l = $('#loading'); if (l) l.remove(); }, 800);
+    if (bootHash && bootHash !== '#realestate') applyHash(bootHash);
+
+    const snap = (n = 160) => { for (let i = 0; i < n; i++) { lerpTheme(0.1); applyThemeAndFx(0.1); updateDistricts(0.1); updateBeacons(0.1); updateLabels(); } };
+    window.__seoul = { state, camera, controls, catRuntime, districts, themeCur, themeTarget, fx, CAT_VISUAL, snap, flyTo, selectItem, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE };
+    console.info('[AI가 그린 서울] ready', {
+      weeks: state.weeks.length,
+      mapped: Object.fromEntries(CAT_ORDER.map((c) => [c, state.cats[c].mappedCount])),
+      hiraHospitals: hira?.hospitals?.length ?? 0,
+      buildings: districts.reduce((s, d) => s + (d.buildingCount || 0), 0),
+    });
+  } catch (err) {
+    console.error(err);
+    $('#loadingMsg').textContent = '데이터를 불러오지 못했습니다. 로컬에서는 python3 -m http.server 로 열어 주세요. (' + (err?.message || err) + ')';
+  }
+}
+
+requestAnimationFrame(animate);
+boot();

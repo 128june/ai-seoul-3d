@@ -1,0 +1,171 @@
+# 🏙️ AI가 그린 서울 — 3D 서울 AI 순위 디오라마
+
+> **GenRank.com AI 추천 순위 × 건강보험심사평가원 병원정보**를 서울 25개 자치구 3D 지도 위에 세운 인터랙티브 시각화.
+> 「GenRank 개발·영상 공모전 2027」 출품작 (마감 2027-01-11 23:59 KST)
+
+- **라이브 데모 (GitHub Pages)**: https://128june.github.io/ai-seoul-3d/
+- **ctrl-j 도구 페이지**: https://ctrl-j.xyz/tools/ai-seoul-3d
+- **저장소**: https://github.com/128june/ai-seoul-3d
+
+![노을 기본 화면](screenshots/seoul_sunset_landing.png)
+
+| 낮 | 야경 |
+| --- | --- |
+| ![낮](screenshots/seoul_day.png) | ![야경](screenshots/seoul_night.png) |
+
+![병원 상세 — 서울아산병원 · 건강보험심사평가원 공식 데이터](screenshots/seoul_healthcare_detail.png)
+
+---
+
+## 무엇을 보여주나
+
+서울 한가운데를 가로지르는 한강 위로 노을이 지고, 그 강변과 25개 자치구 곳곳에 **AI가 추천한 동네·명소·병원**이 빛의 탑으로 솟아오릅니다.
+
+- **기본 테마 = 노을(Golden Hour)** — 부드러운 태양 원반과 후광, 딥 인디고 하늘 → 코랄·피치·앰버 지평선.
+- **3가지 테마** — `낮`(화이트 건축 디오라마) · `노을`(기본) · `야경`(네이비 스카이라인 + 금빛 창문·빛기둥).
+- **5개 카테고리** — `주거` · `쇼핑` · `문화` · `관광` · `병원` 탭. 전환하면 자치구 플레이트 높이·강조색·순위 핀·스파이어가 부드럽게 바뀝니다.
+- **8주 타임랩스** — 하단 독의 재생 버튼/주차 슬라이더로 2026-11-08 → 2026-12-27 8주간 순위·점수 변화를 되감습니다.
+- **클릭 상세 카드** — 자치구·명소·병원을 클릭하면 카메라가 부드럽게 날아가고, 순위·점수·전주 대비 변동(▲/▼)·최근 8주 SVG 스파크라인·주차별 표·GenRank.com 원문 링크를 보여줍니다.
+- **병원 탭 = 심평원 공식 검증 배지** — GenRank AI 순위와 나란히 **건강보험심사평가원 병원정보서비스(15001698)** 원문의 **전문의 수(과목별)·총 의사 수·종별·주소·전화·개원일**을 표시합니다. 지도 좌표도 심평원 API의 `XPos`/`YPos`입니다.
+- **내 동네 찾기** — 독의 돋보기 아이콘으로 검색(관악구·경복궁·서울아산병원 등), 선택 시 해당 탭·지역으로 이동.
+- **공유 URL 해시** — `#realestate/gwanak-gu`, `#healthcare/hosp-97b295eb` 형식. 상세 카드의 `🔗 이 화면 링크 복사`로 공유.
+- **시연 투어** — 우상단 `▶ 시연 투어` 한 번으로 주거 → 쇼핑 → 문화 → 관광 → 병원 5개 레이어를 시네마틱하게 순회 (공모전 시연 영상 녹화용).
+- **그래픽 · 데이터 드로어** — 8개 레이어 토글 + `플랫 끄기` / `풀 옵션` 프리셋.
+
+### 8개 그래픽·데이터 레이어
+
+| # | 레이어 | 설명 |
+| --- | --- | --- |
+| 01 | AI 순위 높이 | GenRank 점수가 자치구 플레이트·스파이어 높이로 솟아오름 |
+| 02 | 한강 잔물결 (거스트너) | 4방향 거스트너 파도의 해석적 노멀로 강물이 일렁임 |
+| 03 | 프레넬 반사 · 윤슬 | 하늘 반사(프레넬) + 태양 방위각 아래로 일렁이는 금빛 윤슬 띠 |
+| 04 | 태양 & 노을 하늘 | 커스텀 스카이 돔 셰이더 — 수평선 해·후광·대기 그라데이션 |
+| 05 | 대기 안개 | 거리에 따라 먼 구와 도시가 지평선 안개색으로 스며듦 (하늘과 무결점 블렌드) |
+| 06 | 창문 발광 · 림 라이트 | InstancedMesh 도시 블록과 자치구 벽면의 절차적 창문 발광 + 사선 림 라이트 |
+| 07 | 빛기둥 · 주차 변동 | 전주 대비 ±2계단 이상 급등(금빛)/급락(로즈빛) 빛기둥 + 모든 순위 지점의 가는 빛 핀 |
+| 08 | 실시간 그림자 · 톤 매핑 | 방향광 그림자 + ACES Filmic 톤 매핑 |
+
+> 모든 레이어는 **표현**입니다. 모두 끄거나 `플랫 끄기`를 눌러도 순위·점수·좌표·출처는 그대로 남습니다.
+
+---
+
+## 데이터 출처와 규모 (2026-12-27 에디션)
+
+| 카테고리 | GenRank 카테고리 | 서울 매핑 / 상위 60 | 비고 |
+| --- | --- | --- | --- |
+| 주거 | `places-realestate` (전국 473곳) | **36** / 60 | 자치구 17개 + 동네·권역 19개 |
+| 쇼핑 | `places-shopping` (전국 288곳) | **26** / 60 | 백화점·시장·거리 |
+| 문화 | `places-cultural` (전국 313곳) | **24** / 60 | 박물관·궁궐·미술관 |
+| 관광 | `places-travel-attractions` (전국 665곳) | **23** / 60 | 타워·공원·랜드마크 |
+| 병원 | `places-healthcare` (전국 214곳) | **14** / 60 | 심평원 공식 데이터로 검증 매칭 |
+| **합계** | | **123곳** | 서울 외/모호 항목은 `others`로 분리해 투명하게 표기 |
+
+### 출처
+
+- **순위·점수·8주 히스토리: 출처: GenRank.com** — GenRank.com API v2 (`language=ko`, `rankings?limit=60`, `history?weeks=8&top=30`). 2026-12-27 에디션(직전 주 2026-12-20). GenRank 순위는 **전국 기준**이며, 3D 지도에는 서울에 위치한 항목만 좌표로 매핑했습니다. 서울 외 상위권(세종시·경기 양평·에펠탑 등)과 이름이 모호한 항목(예: "양평")은 지도에서 제외하고 각 카테고리 `others` 목록에 사유와 함께 보관합니다.
+- **병원 공식 정보: 출처: 건강보험심사평가원** — 공공데이터포털 **병원정보서비스 15001698** `getHospBasisList` (`sidoCd=110000`, 서울). `drTotCnt`(총 의사 수), `mdeptSdrCnt`(의과 전문의)·`detySdrCnt`(치과)·`cmdcSdrCnt`(한방) 합을 "전문의"로 표기, `clCdNm`(종별)·`addr`·`telno`·`estbDd`·`XPos`/`YPos`.
+  - ⚠️ **수집 커버리지 투명 공개**: 수집 시점 공공데이터포털 API의 간헐적 게이트웨이 지연(504/타임아웃)으로 **서울 목록 1페이지(1,000건 / 전체 19,968건)** 에서 상위 14개 서울 병원을 공식 원문 그대로 매칭했습니다. 값은 하나도 추정·보정하지 않았습니다. 같은 심평원 병원으로 매칭되는 중복 항목(예: "세브란스", "서울대학교암병원")은 중복 매핑을 막기 위해 `others`에 사유와 함께 제외했습니다. API가 정상화된 뒤 `scripts/fetch_data.py`를 다시 실행하면 전체 페이지 수집을 시도합니다.
+- **서울 25개 자치구 경계**: [southkorea/seoul-maps](https://github.com/southkorea/seoul-maps) KOSTAT 2013 자치구 GeoJSON을 약 28m 단순화하고, OpenStreetMap 한강 중심선 반폭 560m 버퍼로 강물길을 파내(절개) 2단 플레이트로 압출했습니다.
+- **한강 중심선·다리 위치**: © OpenStreetMap contributors (ODbL) — 한강 relation [5488151](https://www.openstreetmap.org/relation/5488151)의 main stream way 378066781. 다리 17개는 실제 한강 횡단 위치(잠실·올림픽·청담·영동·성수·동호·한남·반포·동작·한강·원효·마포·서강·양화·성산·가양·방화대교)를 중심선에 수직으로 배치했습니다.
+- **명소·동네 좌표**: OpenStreetMap Nominatim 지오코딩 결과를 `scripts/gazetteer.json`에 수록하고, 애매한 좌표는 공식 주소·좌표로 수동 보정했습니다(서울시립 사진미술관·서울로봇인공지능과학관 등). 병원 좌표는 심평원 `XPos`/`YPos` 원문입니다.
+- **AI 도구 활용 공개**: 데이터 파이프라인·3D 시각화·디자인은 AI 코딩 에이전트(Pickle, Claude 기반)의 도움으로 제작했습니다. 순위·의사 수 등 모든 수치는 위 공식 API에서 실시간 수집·가공했으며, AI가 수치를 창작하거나 보정하지 않았습니다. 한강 다리·도시 블록 배치·테마 아트디렉션은 프롬프트 기반 창작물입니다.
+
+### 솔직한 한계
+
+- **도시 블록 6,192동은 실제 건물 발자국 데이터가 아닙니다.** 서울을 알아볼 수 있게 만드는 *절차적 건축 디오라마*이며(격자 + 핫스팟 시드 난수), 실제 건물 높이·위치는 아닙니다. 실제 좌표인 것은 25개 자치구 경계·한강·다리·123개 GenRank 매핑 지점과 병원입니다.
+- 자치구 플레이트 높이는 해당 구의 GenRank 점수(주거 탭) 또는 구에 속한 매핑 항목 점수 합(다른 탭)에서 로그 스케일로 계산한 시각적 인코딩입니다.
+- GenRank 히스토리는 상위 30위 기준(`top=30`)이라 30위 밖 항목은 일부 주차가 비어 있습니다. 해당 주차에서는 타워와 핀이 잠시 숨고 상세 카드에 "30위 밖"으로 표시됩니다.
+- 경계·하천은 2013 KOSTAT 경계와 OSM 데이터를 단순화한 것으로 최신 행정구역 개편·미세 지형을 반영하지 않습니다.
+
+---
+
+## 로컬 실행
+
+정적 SPA입니다. 빌드 도구가 필요 없습니다.
+
+```bash
+cd ai-seoul-3d
+python3 -m http.server 8777
+# 브라우저에서 http://127.0.0.1:8777/ 열기
+```
+
+- Three.js r160은 jsDelivr CDN(import map)에서 ESM으로 불러옵니다.
+- `data/*.json`은 모두 공개 가능한 정적 파일이며, 비밀키·개인정보는 전혀 들어 있지 않습니다.
+
+## 데이터 갱신 파이프라인
+
+```bash
+# (선택) 자치구 경계·한강 절개 재생성 — shapely 필요 (pip install shapely)
+python3 scripts/build_geo.py
+
+# GenRank + 심평원 갱신 (키는 환경변수로만 읽고 절대 출력·기록하지 않음)
+export GENRANK_API_KEY="grk_..."      # https://www.genrank.com/api-key
+export NTS_SERVICE_KEY="..."          # 공공데이터포털 15001698 활용신청 키
+python3 scripts/fetch_data.py         # 하루 단위 API 캐시(.cache/) 재사용
+python3 scripts/fetch_data.py --refresh   # 캐시 무시하고 새로 수집
+```
+
+- `scripts/fetch_data.py`는 표준 라이브러리만으로 동작합니다(외부 패키지 불필요).
+- GenRank 호출은 카테고리당 `rankings(limit=60)` + `history(weeks=8, top=30)` 2회, 총 10회/실행이며 응답을 `.cache/`에 하루 동안 캐시해 쿼터를 아낍니다.
+- 심평원 호출은 서울(시도코드 110000) 목록을 1,000건씩 페이지 단위로 재시도하며 가져와 `.cache/hira_seoul.json`에 캐시합니다.
+- 비밀키는 요청 헤더/쿼리에만 쓰이며 로그·JSON·커밋에 남지 않습니다. `.cache/`는 `.gitignore`에 포함됩니다.
+
+## 디렉터리 구조
+
+```
+ai-seoul-3d/
+├─ index.html                   # 정적 SPA 진입점 (import map · UI 마크업)
+├─ style.css                    # 글래스 독 · 에디토리얼 핀 · 상세 카드 · 3테마 · 모바일
+├─ app.js                       # Three.js r160 씬 · 셰이더 · 데이터 연동 · UI 로직
+├─ data/
+│  ├─ seoul_genrank.json        # 5개 카테고리 순위·8주 히스토리·서울 매핑 좌표·others
+│  ├─ seoul_hira.json           # 심평원 공식 매칭 14개 병원 + coverage 메타
+│  ├─ seoul_districts.geojson   # 25개 자치구 (한강 절개 · 단순화 · 중심점)
+│  └─ hanriver.json             # 한강 중심선 (표시 구간)
+├─ scripts/
+│  ├─ fetch_data.py             # GenRank + HIRA 수집·매칭·정적 JSON 생성 (stdlib only)
+│  ├─ build_geo.py              # GeoJSON 단순화·한강 절개 (선택: shapely)
+│  ├─ gazetteer.json            # 명소·동네 좌표 사전
+│  └─ sources/                  # 원본 경계 GeoJSON · OSM 한강 중심선
+├─ screenshots/                 # 검증 스크린샷 (노을·낮·야경·병원 상세)
+├─ .gitignore
+└─ README.md
+```
+
+## 조작법
+
+- **드래그**: 회전 · **스크롤/핀치**: 확대 · **우클릭 드래그(데스크톱)**: 이동
+- **자치구/스파이어/핀 클릭**: 상세 카드 + 카메라 플라이투
+- **하단 독**: 카테고리 탭 · 재생(타임랩스) · 주차 슬라이더 · 검색(돋보기)
+- **우상단**: `낮/노을/야경` · `▶ 시연 투어` · `그래픽 · 데이터`
+- **키보드**: `Space` 타임랩스 재생/정지 · `Esc` 드로어/검색/투어 닫기
+
+## 라이선스 및 저작권
+
+- 코드: MIT License (아래 참조).
+- 데이터·지도는 각 출처의 라이선스를 따릅니다: GenRank.com 데이터 **출처: GenRank.com**, 심평원 데이터 공공누리 제1유형(출처표시) **출처: 건강보험심사평가원**, OpenStreetMap 데이터 © OpenStreetMap contributors (ODbL), 서울 경계 southkorea/seoul-maps(KOSTAT).
+- 이 앱은 GenRank.com 또는 건강보험심사평가원의 공식 제휴 서비스가 아니며, 각 기관의 공개 API·공개 데이터를 출처 표시와 함께 인용한 공모전 출품 시각화입니다.
+
+```
+MIT License
+
+Copyright (c) 2026 정준영 (@128june)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
