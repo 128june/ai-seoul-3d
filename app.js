@@ -1873,6 +1873,7 @@ function renderDetail(item) {
 
   body.innerHTML = html;
   detail.hidden = false;
+  setDetailOpen(true);
   detail.scrollTop = 0;
   detail.querySelectorAll('[data-wi]').forEach((b) => b.addEventListener('click', () => setWeekIndex(+b.dataset.wi, { stop: true })));
   detail.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => {
@@ -1911,6 +1912,7 @@ function renderDistrictSummary(d) {
   html += `<div class="d-links"><a class="primary" href="https://www.genrank.com/ko-kr/c/${esc(cat.key)}" target="_blank" rel="noopener">GenRank.com ${esc(cat.label)} 순위 전체 보기${ICON.external}</a></div>`;
   detail.querySelector('#detailBody').innerHTML = html;
   detail.hidden = false;
+  setDetailOpen(true);
   detail.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => {
     const it = rt.itemByKey.get(b.dataset.goto);
     if (it) selectItem(it, { fly: true, source: 'district-card' });
@@ -2129,8 +2131,13 @@ async function downloadShareCard(item) {
   }
 }
 
+function setDetailOpen(open) {
+  document.body.classList.toggle('detail-open', !!open);
+}
+
 function hideDetail() {
   $('#detail').hidden = true;
+  setDetailOpen(false);
   state.selectedKey = null;
   state.selectedDistrictKey = null;
   if (state.compareKeys) setCompareHighlight(null);
@@ -2194,6 +2201,7 @@ function renderComparisonDetail(items, disc) {
     <div class="cmp-legend">막대 길이 = 1위 ${esc(topShort)} 전문의 ${fmtInt(disc.topSpec)}명(100%) 기준</div>
     ${specSectionHtml(disc, topShort)}`;
   $('#detail').hidden = false;
+  setDetailOpen(true);
   $('#detail').scrollTop = 0;
   body.querySelectorAll('.cmp-row').forEach((b) => b.addEventListener('click', () => {
     const it = catRuntime.healthcare.itemByKey.get(b.dataset.key);
@@ -2354,6 +2362,7 @@ function setCategory(catId, { keepSelection = false, silent = false } = {}) {
     state.selectedDistrictKey = null;
     if (state.compareKeys) setCompareHighlight(null);
     $('#detail').hidden = true;
+    setDetailOpen(false);
     history.replaceState(null, '', `#${catId}`);
   }
   rebuildLabels();
@@ -2779,6 +2788,13 @@ function wireUI() {
   $('#drawerBtn').addEventListener('click', () => setDrawer(!$('#drawer').classList.contains('open')));
   $('#drawerClose').addEventListener('click', () => setDrawer(false));
   $('#detailClose').addEventListener('click', () => { hideDetail(); history.replaceState(null, '', `#${state.category}`); });
+  $('#detailExpand')?.addEventListener('click', () => {
+    const on = $('#detail').classList.toggle('tall');
+    const b = $('#detailExpand');
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', on ? '상세 카드 작게 보기' : '상세 카드 크게 보기');
+    b.title = on ? '작게 보기' : '크게 보기';
+  });
   $('#presetFlat').addEventListener('click', () => { TOGGLE_DEFS.forEach((t) => setToggle(t.id, false)); showToast('플랫 모드 — 표현 레이어를 모두 껐습니다'); });
   $('#presetFull').addEventListener('click', () => { TOGGLE_DEFS.forEach((t) => setToggle(t.id, true)); showToast('풀 옵션 — 8개 레이어 모두 켜짐'); });
   $('#playBtn').addEventListener('click', () => { if (state.playing) stopPlay(); else startPlay(); });
