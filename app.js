@@ -2279,7 +2279,7 @@ function renderSaved() {
   }
   if (!rows.length) { box.hidden = true; box.innerHTML = ''; return false; }
   box.innerHTML = `<div class="search-head"><span>저장한 항목</span><b>${rows.length}곳</b></div>` + rows.join('')
-    + `<div class="search-hint">검색어를 입력하면 서울 123곳을 찾습니다. 항목을 다시 열어 저장을 누르면 해제됩니다.</div>`;
+    + `<div class="search-hint">검색어를 입력하면 서울 ${ALL_ITEMS.length}곳을 찾습니다. 항목을 다시 열어 저장을 누르면 해제됩니다.</div>`;
   box.querySelectorAll('.search-item').forEach((b) => b.addEventListener('click', () => openSavedItem(b.dataset.cat, b.dataset.key)));
   box.hidden = false;
   return true;

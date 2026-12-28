@@ -89,7 +89,7 @@ HOSPITAL_ALIASES = {
     "서울아산병원 암병원": ["서울아산병원"],
     "삼성서울병원 암병원": ["삼성서울병원"],
     "연세암병원": ["연세암병원"],
-    "고려대구로병원": ["고려대학교구로병원", "고려대구로병원"],
+    "고려대구로병원": ["고려대학교의과대학부속구로병원", "고려대학교구로병원", "고려대구로병원"],
     "연세대학교 세브란스병원 (신촌)": ["세브란스병원"],
     "명지성모병원": ["명지성모병원"],
     "SRC재활병원": ["SRC재활병원"],
@@ -489,7 +489,12 @@ def main():
         "source": "건강보험심사평가원 병원정보서비스 (공공데이터포털 15001698, getHospBasisList, sidoCd=110000)",
         "attribution": "출처: 건강보험심사평가원",
         "note": "drTotCnt=의사 총수, specialists=mdeptSdrCnt(의과 전문의)+detySdrCnt(치과)+cmdcSdrCnt(한방). 값은 심평원 API 원문 그대로입니다.",
-        "coverage": {"seoulTotalCount": 19968, "fetchedRows": len(hira_rows), "note": "공공데이터포털 API 응답 지연으로 수집 시점에는 서울 목록 1페이지(1,000건)에서 상위 순위 병원 14곳을 매칭했습니다. 재실행 시 전체 페이지 수집을 시도합니다."},
+        "coverage": {
+            "seoulTotalCount": 19968, "fetchedRows": len(hira_rows),
+            "note": ("서울 목록 전체(19,968건, 20페이지)를 수집해 상위 순위 병원 "
+                     f"{len(all_hira)}곳을 매칭했습니다." if len(hira_rows) >= 19968
+                     else f"수집 시점에는 서울 목록 {len(hira_rows):,}건에서 상위 순위 병원 {len(all_hira)}곳을 매칭했습니다. 재실행 시 전체 페이지 수집을 시도합니다."),
+        },
         "hospitals": sorted(all_hira.values(), key=lambda h: (h.get("genrankRank") or 9999)),
     }
     if all_hira or not (DATA / "seoul_hira.json").exists():
