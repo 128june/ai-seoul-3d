@@ -14,6 +14,7 @@
 - **개별 공유 페이지 (SSR·SEO)**: https://ctrl-j.xyz/tools/ai-seoul-3d/healthcare/hosp-97b295eb · https://ctrl-j.xyz/tools/ai-seoul-3d/realestate/gwanak-gu — `{카테고리}/{키}` 124곳 각각 제목·설명·`og:image`·요약 HTML 을 서버에서 렌더
 - **구조화 데이터 (JSON-LD)**: ctrl-j SSR 개별 페이지에 `WebPage`·`BreadcrumbList`·`Hospital`(병원), 카테고리 인덱스에 `CollectionPage`·`ItemList` JSON-LD를 서버에서 함께 렌더합니다.
 - **공개 캐시 API (ctrl-j)**: `https://ctrl-j.xyz/tools/ai-seoul-3d/api/snapshot` · `/api/genrank` · `/api/hira` — 키는 서버 환경변수로만 읽고, 6~24시간 캐시·실패 시 번들 스냅샷으로 폴백
+- **제출·소개 문안 초안**: `docs/submission-copy.md` (작품명·한 줄·설명·소개 글·영상 설명란 템플릿·체크리스트 — 게시 전 사용자 확인용)
 - **저장소**: https://github.com/128june/ai-seoul-3d
 
 ![노을 기본 화면](screenshots/seoul_sunset_landing.png)
