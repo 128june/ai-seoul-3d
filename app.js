@@ -1606,7 +1606,7 @@ function computeDiscoveries(genrank) {
       topName: top.name, topShort: shortHospName(top.name), topSpec, sum46, pct, below100, total: items.length, sumAll,
       ratioTopSum46: sum46 ? (topSpec / sum46).toFixed(1) : '—',
       r46Names: r46.map((it) => shortHospName(it.name)),
-      heroLine: `AI 추천 ${rk46a}~${rk46b}위 전문의 합 ${fmtInt(sum46)}명 = 1위 ${shortHospName(top.name)}(${fmtInt(topSpec)}명)의 ${pct}%`,
+      heroLine: `AI 추천 ${rk46a}~${rk46b}위 병원 전문의 합 ${fmtInt(sum46)}명 = 1위 ${shortHospName(top.name)}(${fmtInt(topSpec)}명)의 ${pct}%`,
       line1: `GenRank 병원 ${r46[0] ? r46[0].rank : 4}~${r46.length ? r46[r46.length - 1].rank : 6}위(${names}) 전문의 합 ${fmtInt(sum46)}명 = 1위 ${top.name}(${fmtInt(topSpec)}명)의 ${pct}%`,
       line2: `상위 ${items.length}곳 중 ${below100}곳이 전문의 100명 미만`,
     };
@@ -1663,7 +1663,7 @@ function renderHeroDiscovery() {
   const d = state.discoveries && state.discoveries.healthcare;
   if (!d || state.category !== 'healthcare') { el.hidden = true; return; }
   tx.textContent = d.heroLine;
-  el.title = `4~6위 ${d.r46Names.join('·')} — 1위 ${d.topShort}와 나란히 비교`;
+  el.title = `AI 추천 4~6위 ${d.r46Names.join('·')} vs 1위 ${d.topShort} — 심평원 공식 전문의 수로 비교`;
   el.hidden = false;
 }
 
@@ -1765,6 +1765,7 @@ function renderDetail(item) {
     <button type="button" class="d-act${savedNow ? ' saved' : ''}" id="saveBtn" aria-pressed="${savedNow}">${savedNow ? ICON.bookmarkOn : ICON.bookmark}${savedNow ? '저장됨' : '저장'}</button>
   </div>`;
 
+  let hiraHtml = '';
   if (item.hira) {
     const h = item.hira;
     const etc = [h.mdeptSdrCnt ? `의과 ${fmtInt(h.mdeptSdrCnt)}명` : '', h.detySdrCnt ? `치과 ${fmtInt(h.detySdrCnt)}명` : '', h.cmdcSdrCnt ? `한방 ${fmtInt(h.cmdcSdrCnt)}명` : ''].filter(Boolean).join(' · ');
@@ -1777,7 +1778,7 @@ function renderDetail(item) {
         discLine = `전문의 ${fmtInt(h.specialists)}명 = 1위 ${esc(disc.topName)}(${fmtInt(disc.topSpec)}명)의 ${(h.specialists / disc.topSpec * 100).toFixed(1)}% · 상위 ${disc.total}곳 중 ${disc.below100}곳이 100명 미만`;
       }
     }
-    html += `<div class="d-section">
+    hiraHtml = `<div class="d-section">
       <div class="hira">
         <div class="hira-head"><span class="seal">${ICON.check}</span>건강보험심사평가원 공식 데이터 · 병원정보서비스(15001698)</div>
         <div class="hira-big">
@@ -1799,7 +1800,9 @@ function renderDetail(item) {
     </div>`;
   }
 
-  html += `<div class="d-section">
+  /* 정보 순서: 순위·점수 → 바로가기 → 최근 8주 순위 추이(스파크라인) → 심평원 공식 데이터(비교 막대) → 같은 구 항목.
+   * 1440×900에서 상세 카드를 열면 8주 스파크라인과 비교 막대가 스크롤 없이 함께 보인다. */
+  html += `<div class="d-section d-spark-sec">
     <h3>최근 8주 순위 추이 <span>위로 갈수록 높은 순위 · 주차 클릭 시 이동</span></h3>
     ${sparklineSvg(item, wi)}
     <div class="d-weeks">${state.weeks.map((w, i) => {
@@ -1807,6 +1810,7 @@ function renderDetail(item) {
       return `<button type="button" class="d-week${i === wi ? ' cur' : ''}" data-wi="${i}"><span>${shortDate(w)}</span><b>${v ? `#${v.rank}` : '—'}</b></button>`;
     }).join('')}</div>
   </div>`;
+  html += hiraHtml;
 
   if (rt) {
     const mates = (rt.itemsByDistrict[item.district] || []).filter((x) => x.key !== item.key && itemAt(x, wi));
@@ -1935,7 +1939,7 @@ function renderComparisonDetail(items, disc) {
   }).join('');
   const body = $('#detailBody');
   body.innerHTML = `
-    <div class="d-top"><span class="d-chip">병원 · 비교</span><span class="d-chip kind">GenRank × 건강보험심사평가원</span></div>
+    <div class="d-top"><span class="d-chip">병원 · 심평원 대조</span><span class="d-chip kind">GenRank AI 순위 × 공식 데이터</span></div>
     <h2 class="d-name">4~6위 3곳 합 &lt; 1위 한 곳</h2>
     <div class="d-district">${esc(disc.heroLine)}</div>
     <div class="cmp-list">${rows}</div>
@@ -2489,12 +2493,19 @@ renderer.domElement.addEventListener('pointerleave', () => { state.hoverDistrict
 /* ================================================================== */
 function buildTabs() {
   const tabs = $('#tabs');
-  tabs.innerHTML = CAT_ORDER.map((cid) => {
+  /* 첫 자리는 이 앱의 본업인 '병원 · 심평원 대조' 탭, 그 뒤 구분선과 'AI 추세' 라벨 뒤에 나머지 4개 카테고리. */
+  const tabHtml = (cid) => {
     const cat = state.cats[cid];
     const vis = CAT_VISUAL[cid];
-    return `<button type="button" class="tab${cid === state.category ? ' active' : ''}" role="tab" aria-selected="${cid === state.category}" data-cat="${cid}" style="--tab-color:${vis.color}" title="${esc(cat.label)} · 서울 매핑 ${cat.mappedCount}/${cat.rankingCount}">
-      <span class="dot"></span>${esc(cat.label)}<span class="cnt">${cat.mappedCount}</span></button>`;
-  }).join('');
+    const active = cid === state.category;
+    const verify = cid === 'healthcare';
+    const tip = verify ? `병원 · 심평원 공식 데이터 대조 · 서울 매핑 ${cat.mappedCount}/${cat.rankingCount}` : `${cat.label} AI 추세 · 서울 매핑 ${cat.mappedCount}/${cat.rankingCount}`;
+    return `<button type="button" class="tab${verify ? ' tab-verify' : ''}${active ? ' active' : ''}" role="tab" aria-selected="${active}" data-cat="${cid}" style="--tab-color:${vis.color}" title="${esc(tip)}">
+      <span class="dot"></span>${esc(cat.label)}${verify ? '<span class="tab-sub">심평원 대조</span><span class="tab-sub-short">대조</span>' : ''}<span class="cnt">${cat.mappedCount}</span></button>`;
+  };
+  tabs.innerHTML = tabHtml('healthcare')
+    + `<span class="tab-sep" aria-hidden="true"></span><span class="tab-group" aria-hidden="true">AI 추세</span>`
+    + ['realestate', 'shopping', 'cultural', 'travel'].map(tabHtml).join('');
   tabs.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
     stopTour(true);
     if (state.category === b.dataset.cat) return;
