@@ -121,6 +121,7 @@ const ICON = {
   directions: '<svg class="ic" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s6.5-5.6 6.5-11a6.5 6.5 0 10-13 0C5.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/></svg>',
   bookmark: '<svg class="ic" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5h10v15l-5-3.4-5 3.4z"/></svg>',
   bookmarkOn: '<svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M7 4.5h10v15l-5-3.4-5 3.4z" fill="currentColor"/></svg>',
+  card: '<svg class="ic" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 15l4.5-4 4 3.5 2.5-2.2L20 15"/><circle cx="15.5" cy="9.5" r="1.2" fill="currentColor" stroke="none"/></svg>',
 };
 
 function project(lon, lat) {
@@ -1826,6 +1827,7 @@ function renderDetail(item) {
 
   html += `<div class="d-links">
     <a class="primary" href="https://www.genrank.com/ko-kr/e/${encodeURIComponent(item.slug || item.name)}" target="_blank" rel="noopener">GenRank.com에서 보기${ICON.external}</a>
+    <button type="button" id="shareCardBtn">${ICON.card}공유 카드 저장</button>
     <button type="button" id="copyLinkBtn">${ICON.link}이 화면 링크 복사</button>
   </div>
   <p class="d-note">출처: GenRank.com (측정 주 ${esc(cat.week_start)} · ${esc(cat.key)})${item.hira ? ' · 출처: 건강보험심사평가원' : ''}. GenRank 순위는 전국 기준이며, 3D 지도에는 서울에 있는 항목만 좌표로 매핑했습니다(서울 매핑 ${cat.mappedCount}/${cat.rankingCount}). AI 추천 순위는 품질·판매 순위가 아닙니다.</p>`;
@@ -1840,6 +1842,8 @@ function renderDetail(item) {
   }));
   const copyBtn = detail.querySelector('#copyLinkBtn');
   if (copyBtn) copyBtn.addEventListener('click', copyShareLink);
+  const cardBtn = detail.querySelector('#shareCardBtn');
+  if (cardBtn) cardBtn.addEventListener('click', () => downloadShareCard(item));
   const saveBtn = detail.querySelector('#saveBtn');
   if (saveBtn) saveBtn.addEventListener('click', () => {
     const now = toggleSaved(catId, item);
@@ -1900,6 +1904,189 @@ async function copyShareLink() {
     document.body.appendChild(ta); ta.select();
     try { document.execCommand('copy'); showToast(label + shown); } catch (_) { showToast('주소창의 링크를 복사해 주세요'); }
     ta.remove();
+  }
+}
+
+/* ================================================================== */
+/* 공유 카드 PNG — 1080×1080 캔버스 카드 (상세 카드 '공유 카드 저장')        */
+/* ================================================================== */
+const SHARE_FONT = '"Pretendard Variable", Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
+
+function _cardRoundRect(c, x, y, w, h, r) {
+  if (c.roundRect) { c.beginPath(); c.roundRect(x, y, w, h, r); return; }
+  c.beginPath();
+  c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+
+function _cardWrap(c, text, maxW) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const lines = []; let cur = '';
+  for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (c.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+function _cardSpark(c, item, x, y, w, h) {
+  const weeks = state.weeks || [];
+  const vals = weeks.map((_, i) => { const s = itemAt(item, i); return s ? s.rank : null; });
+  const nums = vals.filter((v) => v != null);
+  if (!nums.length) return;
+  const maxRank = Math.max(10, ...nums);
+  const padL = 10, padR = 10, padT = 28, padB = 36;
+  const X = (i) => x + padL + (i / Math.max(1, weeks.length - 1)) * (w - padL - padR);
+  const Y = (r) => y + padT + ((r - 1) / Math.max(1, maxRank - 1)) * (h - padT - padB);
+  c.save();
+  c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 1.5;
+  c.beginPath(); c.moveTo(x + padL, Y(1)); c.lineTo(x + w - padR, Y(1)); c.stroke();
+  c.beginPath(); c.moveTo(x + padL, y + h - padB); c.lineTo(x + w - padR, y + h - padB); c.stroke();
+  const segs = []; let cur = [];
+  vals.forEach((v, i) => { if (v == null) { if (cur.length) { segs.push(cur); cur = []; } } else cur.push([i, v]); });
+  if (cur.length) segs.push(cur);
+  for (const seg of segs) {
+    c.beginPath();
+    seg.forEach(([i, v], k) => { const px = X(i), py = Y(v); if (k === 0) c.moveTo(px, py); else c.lineTo(px, py); });
+    c.strokeStyle = '#ffb469'; c.lineWidth = 5; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke();
+    if (seg.length > 1) {
+      c.lineTo(X(seg[seg.length - 1][0]), y + h - padB);
+      c.lineTo(X(seg[0][0]), y + h - padB);
+      c.closePath();
+      const g = c.createLinearGradient(0, y + padT, 0, y + h - padB);
+      g.addColorStop(0, 'rgba(255,180,105,.30)'); g.addColorStop(1, 'rgba(255,180,105,0)');
+      c.fillStyle = g; c.fill();
+    }
+    for (const [i, v] of seg) { c.beginPath(); c.arc(X(i), Y(v), 5, 0, Math.PI * 2); c.fillStyle = '#ffb469'; c.fill(); }
+  }
+  c.fillStyle = 'rgba(253,240,226,.52)'; c.font = '600 20px ' + SHARE_FONT; c.textBaseline = 'alphabetic';
+  c.textAlign = 'left'; c.fillText('1위', x + padL, y + 20);
+  c.textAlign = 'right'; c.fillText(maxRank + '위', x + w - padR, y + 20);
+  c.textAlign = 'left'; c.fillText(shortDate(weeks[0]), x + padL, y + h - 8);
+  c.textAlign = 'right'; c.fillText(shortDate(weeks[weeks.length - 1]), x + w - padR, y + h - 8);
+  const lastIdx = vals.reduce((a, v, i) => (v != null ? i : a), -1);
+  if (lastIdx >= 0) {
+    c.fillStyle = '#fdf4e9'; c.font = '800 24px ' + SHARE_FONT;
+    const lx = X(lastIdx), ly = Y(vals[lastIdx]);
+    const rightSide = lx > x + w - 120;
+    c.textAlign = rightSide ? 'right' : 'left';
+    const nearTop = ly < y + padT + 26;
+    c.fillText('#' + vals[lastIdx], rightSide ? lx - 16 : lx + 16, nearTop ? ly + 36 : Math.max(y + 26, ly - 10));
+  }
+  c.restore();
+}
+
+function drawShareCardCanvas(item) {
+  const W = 1080, H = 1080, P = 72;
+  const catId = item._catId || state.category;
+  const cat = state.cats[catId] || {};
+  const wi = state.weekIndex;
+  const sNow = itemAt(item, wi) || { rank: item.rank, score: item.score };
+  const disc = state.discoveries && state.discoveries.healthcare;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#0c1024'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#ffb469'; c.fillRect(0, 0, W, 10);
+  const sun = c.createRadialGradient(890, 150, 8, 890, 150, 280);
+  sun.addColorStop(0, 'rgba(255,180,105,.30)'); sun.addColorStop(1, 'rgba(255,180,105,0)');
+  c.fillStyle = sun; c.fillRect(540, 0, 540, 460);
+  c.fillStyle = 'rgba(255,180,105,.92)'; c.beginPath(); c.arc(890, 150, 46, 0, Math.PI * 2); c.fill();
+
+  c.textBaseline = 'middle'; c.textAlign = 'left';
+  c.font = '800 26px ' + SHARE_FONT;
+  const eyebrow = 'AI 추천 팩트체크';
+  const ew = c.measureText(eyebrow).width + 36;
+  c.fillStyle = '#ffb469'; _cardRoundRect(c, P, 58, ew, 46, 23); c.fill();
+  c.fillStyle = '#2a1307'; c.fillText(eyebrow, P + 18, 82);
+  c.fillStyle = 'rgba(253,244,233,.78)'; c.font = '800 28px ' + SHARE_FONT; c.textAlign = 'right';
+  c.fillText('AI가 그린 서울', W - P, 82);
+
+  let y = 176;
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  c.fillStyle = '#ffb469'; c.font = '800 30px ' + SHARE_FONT;
+  c.fillText(`${cat.label || ''}${item.district ? ' · 서울 ' + item.district : ''}`, P, y);
+  y += 44;
+  let nameSize = 88;
+  c.font = `850 ${nameSize}px ${SHARE_FONT}`;
+  while (c.measureText(item.name).width > W - P * 2 && nameSize > 52) {
+    nameSize -= 4; c.font = `850 ${nameSize}px ${SHARE_FONT}`;
+  }
+  let nameLines = _cardWrap(c, item.name, W - P * 2);
+  c.fillStyle = '#fdf4e9';
+  for (const ln of nameLines.slice(0, 2)) { y += nameSize; c.fillText(ln, P, y); y += 4; }
+  y += 24;
+  c.font = '600 25px ' + SHARE_FONT; c.fillStyle = 'rgba(253,240,226,.66)';
+  c.fillText(`GenRank.com AI 추천 순위 · 전국 ${cat.total ?? '—'}곳 중 · 측정 주 ${cat.week_start} · ${cat.key || ''}`, P, y + 18);
+  y += 48;
+
+  _cardRoundRect(c, P, y, W - P * 2, 150, 22);
+  c.fillStyle = 'rgba(255,255,255,.06)'; c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 2; c.stroke();
+  c.textBaseline = 'alphabetic';
+  c.fillStyle = '#ffb469'; c.font = `850 118px ${SHARE_FONT}`; c.textAlign = 'left';
+  const rankTxt = `#${sNow.rank ?? '—'}`;
+  c.fillText(rankTxt, P + 18, y + 114);
+  const rw = c.measureText(rankTxt).width;
+  c.fillStyle = 'rgba(253,240,226,.72)'; c.font = `700 34px ${SHARE_FONT}`; c.fillText('위', P + 26 + rw, y + 110);
+  c.textAlign = 'right';
+  c.fillStyle = '#fdf4e9'; c.font = `850 54px ${SHARE_FONT}`; c.fillText(fmtScore(sNow.score), W - P - 22, y + 76);
+  c.fillStyle = 'rgba(253,240,226,.66)'; c.font = `700 23px ${SHARE_FONT}`; c.fillText('GenRank 점수', W - P - 22, y + 114);
+  c.textAlign = 'left';
+  y += 150 + 32;
+
+  if (item.hira) {
+    const h = item.hira;
+    c.font = `800 33px ${SHARE_FONT}`; c.fillStyle = '#fdf4e9';
+    c.fillText(`전문의 ${fmtInt(h.specialists)}명 · 총 의사 수 ${fmtInt(h.drTotCnt)}명 · ${h.clCdNm || ''}`, P, y + 4);
+    y += 50;
+    let fact = '';
+    if (disc && typeof h.specialists === 'number') {
+      if (item.rank === 1) fact = `AI 추천 4~6위 3곳 합 ${fmtInt(disc.sum46)}명 = 1위의 ${disc.pct}% (${disc.ratioTopSum46}× 차이)`;
+      else fact = `전문의 ${fmtInt(h.specialists)}명 = 1위 ${disc.topShort}(${fmtInt(disc.topSpec)}명)의 ${(h.specialists / disc.topSpec * 100).toFixed(1)}% · 상위 ${disc.total}곳 중 ${disc.below100}곳이 100명 미만`;
+    }
+    c.font = `800 35px ${SHARE_FONT}`; c.fillStyle = '#5ce3b6';
+    for (const ln of _cardWrap(c, fact, W - P * 2).slice(0, 2)) { c.fillText(ln, P, y + 4); y += 44; }
+    y += 4;
+    c.font = '600 21px ' + SHARE_FONT; c.fillStyle = 'rgba(253,240,226,.58)';
+    c.fillText('출처: 건강보험심사평가원 병원정보서비스(15001698) · 값은 원문 그대로', P, y + 2);
+    y += 24;
+  } else {
+    const line = (state.discoveries && state.discoveries.byCat && state.discoveries.byCat[catId] && state.discoveries.byCat[catId][0]) || '';
+    c.font = `800 33px ${SHARE_FONT}`; c.fillStyle = '#ffb469';
+    for (const ln of _cardWrap(c, line, W - P * 2).slice(0, 2)) { c.fillText(ln, P, y + 6); y += 44; }
+    y += 4;
+  }
+
+  const sparkTop = Math.max(y + 32, 770);
+  c.font = `800 23px ${SHARE_FONT}`; c.fillStyle = 'rgba(253,240,226,.7)';
+  c.fillText('최근 8주 순위 추이', P, sparkTop - 14);
+  _cardSpark(c, item, P, sparkTop, W - P * 2, 152);
+
+  c.fillStyle = 'rgba(255,255,255,.16)'; c.fillRect(P, 1000, W - P * 2, 2);
+  c.font = `800 24px ${SHARE_FONT}`; c.fillStyle = '#fdf4e9'; c.textAlign = 'left';
+  c.fillText('출처: GenRank.com · 건강보험심사평가원', P, 1036);
+  c.textAlign = 'right'; c.fillStyle = '#ffb469'; c.fillText('ctrl-j.xyz/tools/ai-seoul-3d', W - P, 1036);
+  c.textAlign = 'left'; c.font = '600 19px ' + SHARE_FONT; c.fillStyle = 'rgba(253,240,226,.55)';
+  c.fillText('AI 추천 순위는 품질·판매 순위가 아닙니다. GenRank 순위는 전국 기준이며 지도에는 서울 항목만 매핑합니다.', P, 1068);
+  return canvas;
+}
+
+async function downloadShareCard(item) {
+  try {
+    if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (_) { /* 폰트 로딩 실패해도 시스템 폰트로 계속 */ } }
+    const canvas = drawShareCardCanvas(item);
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+    if (!blob) throw new Error('toBlob failed');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `ai-seoul-3d-${item.key || 'card'}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast('공유 카드 PNG를 저장했습니다 — 인스타그램·X·블로그에 붙여 보세요');
+  } catch (e) {
+    showToast('공유 카드를 만들지 못했습니다. 잠시 후 다시 시도해 주세요');
   }
 }
 
@@ -2698,7 +2885,7 @@ async function boot() {
     if (bootHash && bootHash !== '#' + state.category) applyHash(bootHash);
 
     const snap = (n = 160) => { for (let i = 0; i < n; i++) { lerpTheme(0.1); applyThemeAndFx(0.1); updateDistricts(0.1); updateBeacons(0.1); updateLabels(); updateDistrictLabels(); } };
-    window.__seoul = { state, camera, controls, catRuntime, districts, districtByName, guLabels, themeCur, themeTarget, fx, CAT_VISUAL, snap, flyTo, flyToItem, flyToFramed, solveFramedView, selectItem, selectDistrict, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, shareUrl, toggleSaved, renderDiscoveryStrip, renderHeroDiscovery, renderDetail, openHeroComparison, setCompareHighlight, updateDistrictLabels, updateLabels, isFlying: () => !!camTween, getNavMode: () => navMode, applyNavMode, SEOUL_BOUNDS, SAVED: () => SAVED, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE };
+    window.__seoul = { state, camera, controls, catRuntime, districts, districtByName, guLabels, themeCur, themeTarget, fx, CAT_VISUAL, snap, flyTo, flyToItem, flyToFramed, solveFramedView, selectItem, selectDistrict, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, shareUrl, toggleSaved, renderDiscoveryStrip, renderHeroDiscovery, renderDetail, openHeroComparison, setCompareHighlight, drawShareCardCanvas, downloadShareCard, updateDistrictLabels, updateLabels, isFlying: () => !!camTween, getNavMode: () => navMode, applyNavMode, SEOUL_BOUNDS, SAVED: () => SAVED, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE };
     console.info('[AI가 그린 서울] ready', {
       dataSource: loaded.source,
       weeks: state.weeks.length,
