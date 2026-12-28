@@ -497,3 +497,16 @@ body[data-theme="day"] .hira-head { color: #067a58; }
   .detail { max-height: calc(100vh - 170px); }
   .discovery { display: none; }
 }
+
+/* ---------- 공식 기록(심평원 전문의 수) 순위 대조 ---------- */
+.hira-specrank { display: flex; align-items: baseline; gap: 5px; margin: 2px 0 8px; padding: 6px 9px; border-radius: 9px;
+  background: color-mix(in srgb, #43d6a4 10%, transparent); border: 1px dashed color-mix(in srgb, #43d6a4 45%, var(--line));
+  font-size: 10px; font-weight: 700; color: var(--ink-soft); flex-wrap: wrap; line-height: 1.35; }
+.hira-specrank b { font-size: 15px; font-weight: 850; color: var(--ink); letter-spacing: -0.02em; }
+.hira-specrank .sr-gap { font-weight: 850; padding: 1px 6px; border-radius: 999px; font-size: 10px; }
+.hira-specrank .sr-gap.up { color: var(--up); background: color-mix(in srgb, var(--up) 14%, transparent); }
+.hira-specrank .sr-gap.down { color: var(--down); background: color-mix(in srgb, var(--down) 14%, transparent); }
+.hira-specrank .sr-gap.flat { color: var(--flat); background: color-mix(in srgb, var(--flat) 12%, transparent); }
+.hira-specrank .sr-ai { margin-left: auto; font-size: 10px; color: var(--ink-soft); }
+.spec-section { margin-top: 14px; }
+.spec-row .cmp-name small { color: var(--ink-soft); }

@@ -1586,6 +1586,20 @@ function shortHospName(name) {
   if (/한강성심/.test(s)) return '한강성심';
   return s.replace(/\s*병원$/, '').trim();
 }
+function shortSpecName(name) {
+  const s = String(name || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+  if (/한강성심/.test(s)) return '한강성심';
+  if (/서울대학교병원/.test(s)) return '서울대병원';
+  if (/신촌세브란스/.test(s)) return '신촌세브란스';
+  if (/서울성모/.test(s)) return '서울성모';
+  if (/고려대구로/.test(s)) return '고려대구로';
+  return s.replace(/\s*병원$/, '').trim();
+}
+
+function disc0SpecRank(key) {
+  const hc = state.discoveries && state.discoveries.healthcare;
+  return hc && hc.specRankByKey ? (hc.specRankByKey[key] || null) : null;
+}
 
 /* 모든 발견 문장은 실측 JSON(seoul_genrank.json · hira)에서 계산한다 — 숫자를 하드코딩하지 않는다 */
 function computeDiscoveries(genrank) {
@@ -1603,8 +1617,23 @@ function computeDiscoveries(genrank) {
     const below100 = items.filter((it) => it.hira && typeof it.hira.specialists === 'number' && it.hira.specialists < 100).length;
     const sumAll = items.reduce((s, it) => s + ((it.hira && it.hira.specialists) || 0), 0);
     const rk46a = r46[0] ? r46[0].rank : 4, rk46b = r46.length ? r46[r46.length - 1].rank : 6;
+    const specSorted = items.filter((it) => it.hira && typeof it.hira.specialists === 'number')
+      .sort((a, b) => (b.hira.specialists - a.hira.specialists) || ((a.rank ?? 999) - (b.rank ?? 999)));
+    const specOrder = specSorted.map((it, i) => {
+      const specRank = i + 1;
+      const aiRank = it.rank ?? null;
+      return { key: it.key, name: it.name, short: shortSpecName(it.name), specialists: it.hira.specialists, aiRank, specRank, gap: (aiRank ?? specRank) - specRank };
+    });
+    const specRankByKey = Object.fromEntries(specOrder.map((r) => [r.key, r.specRank]));
+    const climb = [...specOrder].sort((a, b) => b.gap - a.gap)[0];
+    const drop = [...specOrder].sort((a, b) => a.gap - b.gap)[0];
+    const specParts = [];
+    if (climb && climb.gap > 0) specParts.push(`${climb.short} ${climb.specRank}위(▲${climb.gap} · AI ${climb.aiRank}위)`);
+    if (drop && drop.gap < 0) specParts.push(`${drop.short} ${drop.specRank}위(▼${-drop.gap} · AI ${drop.aiRank}위)`);
+    const specFact = specParts.length ? `공식 기록(심평원 전문의 수)으로 다시 세우면 — ${specParts.join(', ')}` : '';
     out.healthcare = {
       topName: top.name, topShort: shortHospName(top.name), topSpec, sum46, pct, below100, total: items.length, sumAll,
+      specOrder, specRankByKey, specFact,
       ratioTopSum46: sum46 ? (topSpec / sum46).toFixed(1) : '—',
       r46Names: r46.map((it) => shortHospName(it.name)),
       heroLine: `AI 추천 ${rk46a}~${rk46b}위 병원 전문의 합 ${fmtInt(sum46)}명 = 1위 ${shortHospName(top.name)}(${fmtInt(topSpec)}명)의 ${pct}%`,
@@ -1769,6 +1798,15 @@ function renderDetail(item) {
   let hiraHtml = '';
   if (item.hira) {
     const h = item.hira;
+    let specRankLine = '';
+    const specRank = disc0SpecRank(item.key);
+    if (specRank && state.discoveries && state.discoveries.healthcare) {
+      const hcDisc = state.discoveries.healthcare;
+      const g = (item.rank ?? specRank) - specRank;
+      const gapTxt = g > 0 ? `▲ ${g}` : (g < 0 ? `▼ ${-g}` : '—');
+      const cls = g > 0 ? 'up' : (g < 0 ? 'down' : 'flat');
+      specRankLine = `<div class="hira-specrank"><span>공식 기록 순위 · 심평원 전문의 수</span><b>${specRank}위</b><span class="sr-of">/ ${hcDisc.total}곳</span><span class="sr-gap ${cls}">${gapTxt}</span><span class="sr-ai">AI 추천 ${item.rank}위</span></div>`;
+    }
     const etc = [h.mdeptSdrCnt ? `의과 ${fmtInt(h.mdeptSdrCnt)}명` : '', h.detySdrCnt ? `치과 ${fmtInt(h.detySdrCnt)}명` : '', h.cmdcSdrCnt ? `한방 ${fmtInt(h.cmdcSdrCnt)}명` : ''].filter(Boolean).join(' · ');
     let discLine = '';
     const disc = state.discoveries && state.discoveries.healthcare;
@@ -1786,6 +1824,7 @@ function renderDetail(item) {
           <div class="hb"><span>전문의 (과목별)</span><b>${fmtInt(h.specialists)}<small>명</small></b></div>
           <div class="hb"><span>총 의사 수</span><b>${fmtInt(h.drTotCnt)}<small>명</small></b></div>
         </div>
+        ${specRankLine}
         ${hiraCompareHtml(item, h, disc)}
         <dl class="hira-rows">
           <div><dt>종별</dt><dd>${esc(h.clCdNm || '—')}</dd></div>
@@ -2108,6 +2147,27 @@ function comparisonItems() {
   return [top, ...r46].filter(Boolean);
 }
 
+/* 공식 기록(심평원 전문의 수)으로 다시 세운 순위 — AI 추천 순위와 나란히 대조 */
+function specSectionHtml(disc, topShort) {
+  if (!disc || !disc.specOrder || !disc.specOrder.length) return '';
+  const specRows = disc.specOrder.map((r) => {
+    const w = Math.max(1.6, disc.topSpec ? (r.specialists / disc.topSpec * 100) : 0);
+    const gapTxt = r.gap > 0 ? `▲ ${r.gap}` : (r.gap < 0 ? `▼ ${-r.gap}` : '—');
+    return `<button type="button" class="cmp-row spec-row${r.specRank === 1 ? ' top' : ''}" data-key="${esc(r.key)}">
+      <span class="cmp-rank">${r.specRank}</span>
+      <span class="cmp-name">${esc(r.short)}<small>AI 추천 ${r.aiRank ?? '—'}위</small></span>
+      <span class="cmp-barwrap"><span class="cmp-bar" style="width:${w.toFixed(1)}%"></span></span>
+      <span class="cmp-num"><b>${fmtInt(r.specialists)}</b>명<small>${gapTxt}</small></span>
+    </button>`;
+  }).join('');
+  return `<div class="d-section spec-section">
+      <h3>공식 기록으로 다시 세우기 <span>심평원 전문의 수 순위 · 서울 매핑 ${disc.total}곳</span></h3>
+      <div class="cmp-list">${specRows}</div>
+      <div class="cmp-note">${esc(disc.specFact || '')}</div>
+      <div class="cmp-legend">순위 옆 ▲/▼ = GenRank AI 추천 순위 대비 상승/하락 계단 · 막대 길이 = 1위 ${esc(topShort)} ${fmtInt(disc.topSpec)}명(100%) 기준 · 출처: GenRank.com · 건강보험심사평가원</div>
+    </div>`;
+}
+
 function renderComparisonDetail(items, disc) {
   const top = items[0], r46 = items.slice(1);
   const topShort = disc.topShort || shortHospName(disc.topName);
@@ -2131,7 +2191,8 @@ function renderComparisonDetail(items, disc) {
     <div class="d-district">${esc(disc.heroLine)}</div>
     <div class="cmp-list">${rows}</div>
     <div class="cmp-note"><b>${mult}×</b> 차이 — 1위 ${esc(topShort)}(${fmtInt(disc.topSpec)}명)은 AI 추천 4~6위 3곳(${r46.map((it) => esc(shortHospName(it.name))).join('·')})을 모두 합친 ${fmtInt(disc.sum46)}명의 ${mult}배입니다. 행을 누르면 해당 병원으로 이동합니다.</div>
-    <div class="cmp-legend">막대 길이 = 1위 ${esc(topShort)} 전문의 ${fmtInt(disc.topSpec)}명(100%) 기준</div>`;
+    <div class="cmp-legend">막대 길이 = 1위 ${esc(topShort)} 전문의 ${fmtInt(disc.topSpec)}명(100%) 기준</div>
+    ${specSectionHtml(disc, topShort)}`;
   $('#detail').hidden = false;
   $('#detail').scrollTop = 0;
   body.querySelectorAll('.cmp-row').forEach((b) => b.addEventListener('click', () => {
