@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AI가 그린 서울 — 3D 서울 AI 순위 지도 | GenRank.com × 건강보험심사평가원</title>
-<meta name="description" content="GenRank.com의 AI 추천 순위(주거·쇼핑·문화·관광·병원)와 건강보험심사평가원 병원정보를 서울 25개 자치구 3D 디오라마 위에 세운 인터랙티브 시각화. 노을·야경·낮 테마, 한강 윤슬, 8주 타임랩스, 시연 투어.">
+<meta name="description" content="이사·나들이·병원 선택 전, GenRank.com의 AI 추천 순위(주거·쇼핑·문화·관광·병원)와 건강보험심사평가원 병원정보를 서울 25개 자치구 3D 디오라마 위에 세운 인터랙티브 시각화. 25개 구 색 구분·구 이름 라벨, 노을·야경·낮 테마, 한강 윤슬, 8주 타임랩스, 심평원 검증 병원. AI 추천 순위는 품질·판매 순위가 아닙니다. 출처: GenRank.com · 건강보험심사평가원">
 <meta name="theme-color" content="#101322">
 <link rel="canonical" href="https://128june.github.io/ai-seoul-3d/">
 <meta property="og:title" content="AI가 그린 서울 — 3D 서울 AI 순위 지도">
-<meta property="og:description" content="GenRank.com AI 순위와 심평원 병원 데이터를 서울 3D 지도로. 출처: GenRank.com · 건강보험심사평가원">
+<meta property="og:description" content="이사·나들이·병원 선택 전, GenRank.com AI 추천 순위와 심평원 공식 의사 수를 서울 3D로. 출처: GenRank.com · 건강보험심사평가원">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://128june.github.io/ai-seoul-3d/">
 <meta property="og:image" content="https://128june.github.io/ai-seoul-3d/screenshots/seoul_sunset_landing.png">
@@ -33,12 +33,14 @@
 </head>
 <body data-theme="sunset">
 <div id="scene-container" aria-label="서울 3D 지도" role="img"></div>
+<div id="district-labels" aria-hidden="true"></div>
 <div id="labels"></div>
 
 <!-- 상단 좌: 에디토리얼 타이포그래피 -->
 <div class="brand">
   <h1>AI가 그린 서울</h1>
-  <p><span class="brand-dot"></span>GenRank.com AI 순위 × 건강보험심사평가원</p>
+  <p class="brand-sub">이사·나들이·병원 선택 전, AI 추천 순위와 심평원 공식 의사 수를 서울 3D로</p>
+  <p class="brand-meta"><span class="brand-dot"></span>GenRank.com AI 순위 × 건강보험심사평가원</p>
 </div>
 
 <!-- 상단 우: 미니멀 컨트롤 -->
@@ -48,8 +50,8 @@
     <button type="button" data-theme="sunset" class="active">노을</button>
     <button type="button" data-theme="night">야경</button>
   </div>
-  <button type="button" class="ghost-btn" id="tourBtn"><span class="lbl-long">▶ 시연 투어</span><span class="lbl-short">▶</span></button>
-  <button type="button" class="ghost-btn" id="drawerBtn" aria-expanded="false"><span class="lbl-long">그래픽 · 데이터</span><span class="lbl-short">⚙</span></button>
+  <button type="button" class="ghost-btn" id="tourBtn"><span class="lbl-long"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg>시연 투어</span><span class="lbl-short"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg></span></button>
+  <button type="button" class="ghost-btn" id="drawerBtn" aria-expanded="false" aria-label="그래픽 · 데이터"><span class="lbl-long">그래픽 · 데이터</span><span class="lbl-short"><svg class="ic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5" cy="7" r="2.2"/><circle cx="8.5" cy="17" r="2.2"/></svg></span></button>
 </div>
 
 <!-- 하단 좌: 출처 (박스 없음) -->
@@ -57,6 +59,7 @@
 
 <!-- 하단 중앙: 단일 플로팅 독 -->
 <div class="dock-wrap">
+  <div class="discovery" id="discovery" aria-live="polite" hidden></div>
   <div class="search-pop" id="searchPop" hidden>
     <input type="search" id="searchInput" placeholder="내 동네 찾기 — 관악구 · 경복궁 · 서울아산병원" autocomplete="off" aria-label="내 동네 찾기 검색">
     <div id="searchResults" class="search-results" hidden></div>
@@ -65,7 +68,7 @@
     <nav class="tabs" id="tabs" role="tablist" aria-label="카테고리"></nav>
     <span class="dock-divider" aria-hidden="true"></span>
     <div class="scrub">
-      <button type="button" id="playBtn" aria-label="주간 타임랩스 재생" title="주간 타임랩스 재생">▶</button>
+      <button type="button" id="playBtn" aria-label="주간 타임랩스 재생" title="주간 타임랩스 재생"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg></button>
       <div class="scrub-mid">
         <input type="range" id="weekRange" min="0" max="7" step="1" value="7" aria-label="주차 타임랩스">
         <span id="weekLabel">—</span>
@@ -79,7 +82,7 @@
 </div>
 
 <aside class="detail glass" id="detail" hidden aria-live="polite">
-  <button type="button" class="detail-close" id="detailClose" aria-label="닫기">✕</button>
+  <button type="button" class="detail-close" id="detailClose" aria-label="닫기"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <div id="detailBody"></div>
 </aside>
 
@@ -89,14 +92,14 @@
       <strong>그래픽 · 데이터</strong>
       <span>8개 레이어를 켜고 끄며 도시를 해부합니다</span>
     </div>
-    <button type="button" class="detail-close" id="drawerClose" aria-label="닫기">✕</button>
+    <button type="button" class="detail-close" id="drawerClose" aria-label="닫기"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <div class="presets">
     <button type="button" id="presetFlat">플랫 끄기</button>
     <button type="button" id="presetFull">풀 옵션</button>
   </div>
   <div class="toggles" id="toggles"></div>
-  <p class="drawer-foot">표현 레이어를 모두 꺼도 순위·좌표·출처는 그대로입니다. <b>AI 순위 높이</b>만 데이터로 도시 높이를 정합니다.</p>
+  <p class="drawer-foot">표현 레이어를 모두 꺼도 순위·좌표·출처는 그대로입니다. <b>AI 순위 높이</b>만 데이터로 도시 높이를 정합니다. AI 추천 순위는 품질·판매 순위가 아닙니다.</p>
 </aside>
 
 <div class="tour-banner" id="tourBanner" hidden>

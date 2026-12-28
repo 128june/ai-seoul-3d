@@ -4,6 +4,9 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 
 /* ================================================================== */
 /* 0. 상수 · 유틸                                                      */
@@ -34,7 +37,10 @@ const THEME_DEFS = {
     dirColor: '#ff9a52', dirInt: 2.95,
     ground: '#0a1028', plateBase: '#111a3c', plateTop: '#232e5c', wall: '#1a2248',
     plateMappedMix: 0.075,
-    edgeColor: '#9db4ff', edgeOpacity: 0.22,
+    // 25개 자치구 구분 틴트 — 인접 구가 서로 다른 5색(은은한 건축 톤)
+    districtTints: ['#213b8c', '#4a3ca6', '#1c569e', '#5c3aa2', '#1c608c'],
+    tintMix: 0.5,
+    edgeColor: '#a9beff', edgeOpacity: 0.42,
     riverRim: '#ffd3a2', bridge: '#222a50', bridgeLight: '#ffd3a2',
     windowColor: '#ff9f4f', windowGlow: 1.55, windowDensity: 0.9,
     rimColor: '#ff9c6c', rimStrength: 0.72,
@@ -52,7 +58,9 @@ const THEME_DEFS = {
     dirColor: '#fff2d6', dirInt: 2.65,
     ground: '#bcc6ca', plateBase: '#93a2b0', plateTop: '#eef1ee', wall: '#d6dce1',
     plateMappedMix: 0.16,
-    edgeColor: '#33507a', edgeOpacity: 0.16,
+    districtTints: ['#d7e5f2', '#f6efdd', '#c9deee', '#f3e2cb', '#d0e8dd'],
+    tintMix: 0.45,
+    edgeColor: '#2b4a78', edgeOpacity: 0.32,
     riverRim: '#4f92d8', bridge: '#eef1f3', bridgeLight: '#2f74c8',
     windowColor: '#fff0c8', windowGlow: 0.07, windowDensity: 0.25,
     rimColor: '#ffffff', rimStrength: 0.18,
@@ -70,7 +78,9 @@ const THEME_DEFS = {
     dirColor: '#9bb6ff', dirInt: 1.3,
     ground: '#050b1a', plateBase: '#0f1730', plateTop: '#1c2850', wall: '#141d3c',
     plateMappedMix: 0.12,
-    edgeColor: '#6fb6ff', edgeOpacity: 0.28,
+    districtTints: ['#142c68', '#2b46b0', '#16508f', '#4438aa', '#125a8e'],
+    tintMix: 0.58,
+    edgeColor: '#7cc4ff', edgeOpacity: 0.55,
     riverRim: '#8fd9ff', bridge: '#1a2446', bridgeLight: '#a8e0ff',
     windowColor: '#ffc56e', windowGlow: 2.35, windowDensity: 1.1,
     rimColor: '#7ad7ff', rimStrength: 0.95,
@@ -95,7 +105,23 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const damp = (cur, target, lambda, dt) => cur + (target - cur) * (1 - Math.exp(-lambda * dt));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtScore = (n) => (typeof n === 'number' ? (Math.abs(n) >= 100 ? n.toFixed(1) : n.toFixed(2)) : '—');
+const fmtInt = (n) => (typeof n === 'number' ? n.toLocaleString('ko-KR') : (n != null && n !== '' ? String(n) : '—'));
+const fmt1 = (n) => (typeof n === 'number' ? n.toFixed(1) : '—');
 const pad2 = (n) => String(n).padStart(2, '0');
+
+/* 인라인 SVG 아이콘 — 이모지 대신 쓰는 선명한 선 아이콘 */
+const ICON = {
+  play: '<svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg>',
+  pause: '<svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>',
+  stop: '<svg class="ic" viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>',
+  check: '<svg class="ic" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  link: '<svg class="ic" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4.5 4.5 0 006.4 0l3-3a4.5 4.5 0 00-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 00-6.4 0l-3 3a4.5 4.5 0 006.4 6.4l1.2-1.2"/></svg>',
+  external: '<svg class="ic" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 16L16 8M9.5 8H16v6.5"/></svg>',
+  phone: '<svg class="ic" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4.5h3l1.5 4-2 1.4a11.5 11.5 0 005.1 5.1l1.4-2 4 1.5v3a2 2 0 01-2.2 2A16 16 0 014.5 6.7a2 2 0 012-2.2z"/></svg>',
+  directions: '<svg class="ic" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s6.5-5.6 6.5-11a6.5 6.5 0 10-13 0C5.5 15.4 12 21 12 21z"/><circle cx="12" cy="10" r="2.3"/></svg>',
+  bookmark: '<svg class="ic" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5h10v15l-5-3.4-5 3.4z"/></svg>',
+  bookmarkOn: '<svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M7 4.5h10v15l-5-3.4-5 3.4z" fill="currentColor"/></svg>',
+};
 
 function project(lon, lat) {
   return [(lon - REF.lon) * M_PER_LON, -(lat - REF.lat) * M_PER_LAT];
@@ -136,7 +162,8 @@ const state = {
   data: null, cats: null, weeks: [], weekIndex: 7,
   category: 'realestate', theme: 'sunset',
   toggles: Object.fromEntries(TOGGLE_DEFS.map((t) => [t.id, true])),
-  selectedKey: null, playing: false, tour: null, loaded: false,
+  selectedKey: null, selectedDistrictKey: null, hoverDistrictKey: null, playing: false, tour: null, loaded: false,
+  dataSource: null, fallbackReason: null, discoveries: null,
 };
 const fx = { height: 1, waves: 1, glint: 1, sky: 1, fog: 1, windows: 1, spires: 1 };
 
@@ -538,9 +565,23 @@ const districts = [];
 const districtByKey = new Map();
 const districtByName = new Map();
 const districtHitMeshes = [];
+const guLabels = [];
+let guLabelsByKey = new Map();
 
 const plateBaseMat = new THREE.MeshStandardMaterial({ color: '#182042', roughness: 0.92, metalness: 0.02 });
-const edgeMatBase = { transparent: true, depthWrite: false };
+
+/* 자치구 경계 라인 — 픽셀 단위 굵기를 유지하는 LineSegments2(LineMaterial) */
+function makeDistrictEdgeMaterial() {
+  const m = new LineMaterial({ color: 0x9db4ff, linewidth: 1.6, transparent: true, opacity: 0.42, depthWrite: false });
+  m.resolution.set(window.innerWidth, window.innerHeight);
+  return m;
+}
+function makeDistrictOutline(edgesGeo, mat) {
+  const line = new LineSegments2(new LineSegmentsGeometry().fromEdgesGeometry(edgesGeo), mat);
+  line.renderOrder = 4;
+  line.frustumCulled = false;
+  return line;
+}
 
 function ringCentroid(ring) {
   let a = 0, cx = 0, cz = 0;
@@ -594,10 +635,11 @@ function buildDistricts(geojson) {
       return shapes;
     }
 
-    // 1단: 낮은 베이스 플리츠 (14m)
+    // 1단: 낮은 베이스 플리츠 (14m) — 구별 틴트를 위해 구마다 재질을 복제한다
     const baseGeo = new THREE.ExtrudeGeometry(makeShapes(1.0), { depth: 1, bevelEnabled: false, steps: 1, curveSegments: 1 });
     baseGeo.rotateX(-Math.PI / 2);
-    const baseMesh = new THREE.Mesh(baseGeo, plateBaseMat);
+    const baseMat = plateBaseMat.clone();
+    const baseMesh = new THREE.Mesh(baseGeo, baseMat);
     baseMesh.scale.y = PLATE_BASE_H;
     baseMesh.castShadow = true;
     baseMesh.receiveShadow = true;
@@ -617,11 +659,10 @@ function buildDistricts(geojson) {
     upperMesh.userData.districtKey = p.key;
     districtRoot.add(upperMesh);
 
-    const edgeMat = new THREE.LineBasicMaterial({ color: '#9db4ff', transparent: true, opacity: 0.22, depthWrite: false });
-    const edgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(upperGeo, 25), edgeMat);
-    edgeLines.renderOrder = 3;
+    const edgeMat = makeDistrictEdgeMaterial();
+    const edgeLines = makeDistrictOutline(new THREE.EdgesGeometry(upperGeo, 25), edgeMat);
     upperMesh.add(edgeLines);
-    const baseEdgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(baseGeo, 25), edgeMat);
+    const baseEdgeLines = makeDistrictOutline(new THREE.EdgesGeometry(baseGeo, 25), edgeMat);
     baseMesh.add(baseEdgeLines);
 
     districtHitMeshes.push(baseMesh, upperMesh);
@@ -629,14 +670,73 @@ function buildDistricts(geojson) {
     const [cx, cz] = project(p.centroid[0], p.centroid[1]);
     const d = {
       key: p.key, name: p.name, name_eng: p.name_eng,
-      baseMesh, upperMesh, roofMat, wallMat, edgeMat, x: cx, z: cz, mappedNow: false,
+      baseMesh, baseMat, upperMesh, roofMat, wallMat, edgeMat, edgeLines, baseEdgeLines, x: cx, z: cz, mappedNow: false,
       polyWorld, curH: 12, targetH: 12, topY: PLATE_BASE_H + 12,
       area: polyWorld.reduce((s, poly) => s + ringArea(poly.outer) - poly.holes.reduce((h, r) => h + ringArea(r), 0), 0),
-      buildingMesh: null, buildingData: null,
+      tintIndex: 0, buildingMesh: null, buildingData: null,
     };
     districts.push(d);
     districtByKey.set(d.key, d);
     districtByName.set(d.name, d);
+  }
+  assignDistrictTints();
+  buildDistrictLabels();
+}
+
+/* 인접 구(경계 정점 공유)가 서로 다른 색이 되도록 5색 균형 그리디 채색 */
+function assignDistrictTints() {
+  const CELL = 30;
+  const keysets = new Map();
+  for (const d of districts) {
+    const set = new Set();
+    for (const poly of d.polyWorld) {
+      for (const ring of [poly.outer, ...poly.holes]) {
+        for (const [x, z] of ring) set.add(`${Math.round(x / CELL)},${Math.round(z / CELL)}`);
+      }
+    }
+    keysets.set(d.key, set);
+  }
+  const adj = new Map(districts.map((d) => [d.key, new Set()]));
+  for (let i = 0; i < districts.length; i++) {
+    for (let j = i + 1; j < districts.length; j++) {
+      const a = keysets.get(districts[i].key), b = keysets.get(districts[j].key);
+      let touch = false;
+      for (const k of a) if (b.has(k)) { touch = true; break; }
+      if (touch) { adj.get(districts[i].key).add(districts[j].key); adj.get(districts[j].key).add(districts[i].key); }
+    }
+  }
+  const order = [...districts].sort((a, b) => (adj.get(b.key).size - adj.get(a.key).size) || (b.area - a.area) || a.key.localeCompare(b.key));
+  const colorOf = new Map();
+  const counts = [0, 0, 0, 0, 0];
+  for (const d of order) {
+    const used = new Set();
+    for (const k of adj.get(d.key)) { const c = colorOf.get(k); if (c != null) used.add(c); }
+    const feas = [0, 1, 2, 3, 4].filter((c) => !used.has(c));
+    let best = feas[0];
+    for (const c of feas) if (counts[c] < counts[best]) best = c;
+    colorOf.set(d.key, best);
+    counts[best]++;
+  }
+  for (const d of districts) d.tintIndex = colorOf.get(d.key) ?? 0;
+}
+
+/* 25개 자치구 지도 타이포그래피 라벨 (개요 줌 → 짧은 이름 / 확대·호버 → 전체 구 이름) */
+function buildDistrictLabels() {
+  const root = $('#district-labels');
+  if (!root) return;
+  root.innerHTML = '';
+  guLabels.length = 0;
+  guLabelsByKey = new Map();
+  for (const d of districts) {
+    const el = document.createElement('span');
+    el.className = 'gu-label';
+    el.dataset.key = d.key;
+    const short = d.name.replace(/구$/, '');
+    el.textContent = short;
+    root.appendChild(el);
+    const L = { d, el, short, full: d.name, shown: short, fullMode: false, first: true };
+    guLabels.push(L);
+    guLabelsByKey.set(d.key, L);
   }
 }
 
@@ -714,6 +814,7 @@ function buildCityBuildings() {
     }
     d.buildingSets = [];
     const palette = THEME_DEFS[state.theme].buildingColors;
+    const tintColor = new THREE.Color(THEME_DEFS[state.theme].districtTints[d.tintIndex]);
     const color = new THREE.Color();
     const dummy = new THREE.Object3D();
     const makeSet = (list, castShadow) => {
@@ -727,6 +828,7 @@ function buildCityBuildings() {
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
         color.set(palette[Math.floor(b.tone * palette.length) % palette.length]).multiplyScalar(b.bright);
+        color.lerp(tintColor, THEME_DEFS[state.theme].tintMix ?? BUILDING_TINT_MIX);
         mesh.setColorAt(i, color);
       }
       mesh.instanceMatrix.needsUpdate = true;
@@ -744,15 +846,19 @@ function buildCityBuildings() {
   applyBuildingTheme(state.theme);
 }
 
+const BUILDING_TINT_MIX = 0.45; // 구 건물에도 은은한 구별 틴트를 섞어 지역 경계를 한눈에
 function applyBuildingTheme(themeName) {
   const pal = THEME_DEFS[themeName].buildingColors;
+  const tints = THEME_DEFS[themeName].districtTints;
+  const mix = THEME_DEFS[themeName].tintMix ?? BUILDING_TINT_MIX;
   const color = new THREE.Color();
   for (const d of districts) {
     if (!d.buildingSets) continue;
+    const tintColor = new THREE.Color(tints[d.tintIndex % tints.length]);
     for (const set of d.buildingSets) {
       for (let i = 0; i < set.data.length; i++) {
         const b = set.data[i];
-        color.set(pal[Math.floor(b.tone * pal.length) % pal.length]).multiplyScalar(b.bright);
+        color.set(pal[Math.floor(b.tone * pal.length) % pal.length]).multiplyScalar(b.bright).lerp(tintColor, mix);
         set.mesh.setColorAt(i, color);
       }
       if (set.mesh.instanceColor) set.mesh.instanceColor.needsUpdate = true;
@@ -978,6 +1084,8 @@ function rebuildLabels() {
     el.style.setProperty('--pin-color', CAT_VISUAL[catId].color);
     el.innerHTML = `<span class="pin-body"><span class="pin-rank"></span><span class="pin-name">${esc(item.name)}</span><span class="pin-dl"></span></span><span class="pin-line"></span><span class="pin-dot"></span>`;
     el.addEventListener('click', (e) => { e.stopPropagation(); selectItem(item, { fly: true, source: 'label' }); });
+    el.addEventListener('pointerenter', () => { const d = item.district ? districtByName.get(item.district) : null; if (d) state.hoverDistrictKey = d.key; });
+    el.addEventListener('pointerleave', () => { state.hoverDistrictKey = null; });
     labelsRoot.appendChild(el);
     labels.push({ item, el, rkEl: el.querySelector('.pin-rank'), dlEl: el.querySelector('.pin-dl'), beacon, lastContent: '' });
   }
@@ -1021,6 +1129,7 @@ const themeCur = {
   ambientColor: new THREE.Color(), ambientInt: 0.5,
   dirColor: new THREE.Color(), dirInt: 2.5,
   ground: new THREE.Color(), plateBase: new THREE.Color(), plateTop: new THREE.Color(), wall: new THREE.Color(),
+  districtTints: [new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color()],
   edgeColor: new THREE.Color(), edgeOpacity: 0.2,
   riverRim: new THREE.Color(), bridge: new THREE.Color(), bridgeLight: new THREE.Color(),
   rimColor: new THREE.Color(), rimStrength: 0.7, windowColor: new THREE.Color(), windowGlow: 1.5, windowDensity: 0.86,
@@ -1039,6 +1148,7 @@ const THEME_COLOR_MAP = {
 
 function setThemeCurFrom(t) {
   for (const k of COLOR_KEYS) themeCur[k].set(t[THEME_COLOR_MAP[k]]);
+  for (let i = 0; i < themeCur.districtTints.length; i++) themeCur.districtTints[i].set(t.districtTints[i % t.districtTints.length]);
   themeCur.sunDir.copy(dirFromAzEl(t.sunAz, t.sunEl));
   for (const k of SCALAR_KEYS) themeCur[k] = t[k];
 }
@@ -1051,6 +1161,10 @@ function lerpTheme(dt) {
   for (const ck of COLOR_KEYS) {
     _c1.set(t[THEME_COLOR_MAP[ck]]);
     themeCur[ck].lerp(_c1, k);
+  }
+  for (let i = 0; i < themeCur.districtTints.length; i++) {
+    _c1.set(t.districtTints[i % t.districtTints.length]);
+    themeCur.districtTints[i].lerp(_c1, k);
   }
   const sd = dirFromAzEl(t.sunAz, t.sunEl);
   themeCur.sunDir.lerp(sd, k).normalize();
@@ -1178,21 +1292,36 @@ function updateDistricts(dt) {
       }
     }
     d.mappedNow = mapped;
-    _c1.copy(themeCur.plateTop);
-    if (mapped) _c1.lerp(accent, themeCur.plateMappedMix).multiplyScalar(1.05);
+
+    // 선택·호버된 구/항목의 구 — 경계와 틴트를 끌어올려 정확한 구 윤곽을 보여 준다
     let selectedHere = false;
     if (state.selectedKey && rt) {
       const sel = rt.itemByKey.get(state.selectedKey);
-      if (sel && sel.district === d.name) { _c1.lerp(accent, 0.11); selectedHere = true; }
+      if (sel && sel.district === d.name) selectedHere = true;
     }
+    if (state.selectedDistrictKey === d.key) selectedHere = true;
+    const hoveredHere = state.hoverDistrictKey === d.key;
+    const highlight = selectedHere || hoveredHere;
+
+    const tint = themeCur.districtTints[d.tintIndex] || themeCur.plateTop;
+    _c1.copy(tint);
+    if (mapped) _c1.lerp(accent, themeCur.plateMappedMix).multiplyScalar(1.05);
+    if (highlight) _c1.lerp(accent, selectedHere ? 0.24 : 0.17).multiplyScalar(1.12);
     d.roofMat.color.lerp(_c1, kc);
+    // 베이스 플레이트 — 같은 틴트를 눌러서 2단 플레이트의 단차를 살린다
+    _c2.copy(tint).lerp(themeCur.plateBase, 0.52).multiplyScalar(0.92);
+    if (highlight) _c2.lerp(accent, 0.2);
+    d.baseMat.color.lerp(_c2, kc);
     d.wallMat.color.lerp(themeCur.wall, kc);
-    // 가장자리 라인: 매핑된 구는 카테고리 색으로 또렷하게
+    // 가장자리 라인: 매핑된 구는 카테고리 색으로 또렷하게, 선택·호버 시 카테고리 색 경계로 강조
     _c2.copy(themeCur.edgeColor);
     if (mapped) _c2.lerp(accent, 0.42);
+    if (highlight) _c2.copy(accent).lerp(themeCur.edgeColor, 0.12);
     d.edgeMat.color.lerp(_c2, kc);
-    const targetEdgeOp = selectedHere ? 0.9 : (mapped ? Math.max(themeCur.edgeOpacity * 2.0, 0.42) : themeCur.edgeOpacity);
-    d.edgeMat.opacity = damp(d.edgeMat.opacity, targetEdgeOp, 3.5, dt);
+    const targetEdgeOp = highlight ? 1.0 : (mapped ? Math.min(0.96, Math.max(themeCur.edgeOpacity * 1.35, 0.6)) : themeCur.edgeOpacity);
+    d.edgeMat.opacity = damp(d.edgeMat.opacity, targetEdgeOp, 4.0, dt);
+    const targetWidth = highlight ? (selectedHere ? 3.4 : 2.9) : (mapped ? 2.1 : 1.5);
+    d.edgeMat.linewidth = damp(d.edgeMat.linewidth, targetWidth, 4.0, dt);
   }
 }
 
@@ -1243,9 +1372,12 @@ function updateBeacons(dt) {
 }
 
 const _proj = new THREE.Vector3();
+let pinRects = [];
 function updateLabels() {
+  pinRects = [];
   if (!labels.length) return;
   const W = window.innerWidth, H = window.innerHeight;
+  const bottomPad = W <= 560 ? 200 : 78;
   const wi = state.weekIndex;
   const candidates = [];
   for (const L of labels) {
@@ -1257,7 +1389,7 @@ function updateLabels() {
     const inFront = _proj.z > -1 && _proj.z < 1;
     const sx = (_proj.x * 0.5 + 0.5) * W;
     const sy = (-_proj.y * 0.5 + 0.5) * H;
-    const onScreen = inFront && sx > 44 && sx < W - 44 && sy > 64 && sy < H - 78;
+    const onScreen = inFront && sx > 44 && sx < W - 44 && sy > 64 && sy < H - bottomPad;
     const dist = camera.position.distanceTo(_v1.set(b.x, anchorY, b.z));
     candidates.push({ L, s, sx, sy, onScreen, dist, selected: L.item.key === state.selectedKey });
     L.el.style.display = 'none';
@@ -1276,8 +1408,55 @@ function updateLabels() {
       if (hit) continue;
     }
     placed.push(rect);
+    pinRects.push({ l: rect.l - 8, r: rect.r + 8, t: rect.t - 8, b: rect.b + 2 });
     c.L.el.style.display = '';
     c.L.el.style.transform = `translate(${c.sx.toFixed(1)}px, ${c.sy.toFixed(1)}px) translate(-50%, -100%)`;
+  }
+}
+
+/* 자치구 이름 라벨 — 핀 라벨과 겹치면 부드럽게 사라지고, 줌인·호버 시 전체 구 이름 */
+const _projGu = new THREE.Vector3();
+const _guWorld = new THREE.Vector3();
+function updateDistrictLabels() {
+  if (!guLabels.length) return;
+  const W = window.innerWidth, H = window.innerHeight;
+  const camDist = camera.position.distanceTo(controls.target);
+  const zoomedIn = camDist < 9500;
+  const cands = [];
+  for (const L of guLabels) {
+    const d = L.d;
+    _guWorld.set(d.x, d.topY + 2, d.z);
+    _projGu.copy(_guWorld).project(camera);
+    const inFront = _projGu.z > -1 && _projGu.z < 1;
+    const sx = (_projGu.x * 0.5 + 0.5) * W;
+    const sy = (-_projGu.y * 0.5 + 0.5) * H + 11;
+    const bottomPad = W <= 560 ? 210 : 70;
+    const onScreen = inFront && sx > 18 && sx < W - 18 && sy > 40 && sy < H - bottomPad;
+    const hovered = state.hoverDistrictKey === d.key;
+    const selected = state.selectedDistrictKey === d.key;
+    cands.push({ L, sx, sy, onScreen, full: hovered || selected || zoomedIn, active: hovered || selected, area: d.area });
+  }
+  cands.sort((a, b) => b.area - a.area);
+  const placed = [];
+  for (const c of cands) {
+    const L = c.L;
+    if (!c.onScreen) {
+      if (!L.el.classList.contains('dim')) L.el.classList.add('dim');
+      continue;
+    }
+    const text = c.full ? L.full : L.short;
+    if (L.shown !== text) { L.shown = text; L.el.textContent = text; }
+    if (L.fullMode !== c.full) { L.fullMode = c.full; L.el.classList.toggle('full', c.full); }
+    L.el.classList.toggle('active', c.active);
+    L.el.style.transform = `translate(${c.sx.toFixed(1)}px, ${c.sy.toFixed(1)}px) translate(-50%, -50%)`;
+    const w = (c.full ? 14 : 13) * text.length + 12;
+    const h = c.full ? 26 : 18;
+    const rect = { l: c.sx - w / 2, r: c.sx + w / 2, t: c.sy - h / 2, b: c.sy + h / 2 };
+    const hitPin = pinRects.some((p) => !(rect.r < p.l || rect.l > p.r || rect.b < p.t || rect.t > p.b));
+    const hitLabel = placed.some((p) => !(rect.r < p.l - 4 || rect.l > p.r + 4 || rect.b < p.t - 4 || rect.t > p.b + 4));
+    const occluded = !c.active && (hitPin || hitLabel);
+    L.el.classList.toggle('dim', occluded);
+    if (!occluded) placed.push(rect);
   }
 }
 
@@ -1331,9 +1510,109 @@ function sparklineSvg(item, wi) {
     ${grid}${area}${path}${dots}</svg>`;
 }
 
+/* ================================================================== */
+/* 8c. 발견 사실 · 저장(북마크)                                         */
+/* ================================================================== */
+function shortHospName(name) {
+  const s = String(name || '');
+  if (/한강성심/.test(s)) return '한강성심';
+  return s.replace(/\s*병원$/, '').trim();
+}
+
+/* 모든 발견 문장은 실측 JSON(seoul_genrank.json · hira)에서 계산한다 — 숫자를 하드코딩하지 않는다 */
+function computeDiscoveries(genrank) {
+  const cats = genrank.categories || {};
+  const out = { byCat: {}, healthcare: null };
+  const hc = cats.healthcare;
+  if (hc && hc.items && hc.items.length) {
+    const items = [...hc.items].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
+    const top = items[0];
+    const topSpec = (top.hira && top.hira.specialists) || 0;
+    const r46 = items.filter((it) => it.rank >= 4 && it.rank <= 6 && it.hira);
+    const sum46 = r46.reduce((s, it) => s + (it.hira.specialists || 0), 0);
+    const pct = topSpec ? (sum46 / topSpec * 100).toFixed(1) : '0.0';
+    const names = r46.map((it) => `${shortHospName(it.name)} ${fmtInt(it.hira.specialists)}명`).join('·');
+    const below100 = items.filter((it) => it.hira && typeof it.hira.specialists === 'number' && it.hira.specialists < 100).length;
+    const sumAll = items.reduce((s, it) => s + ((it.hira && it.hira.specialists) || 0), 0);
+    out.healthcare = {
+      topName: top.name, topSpec, sum46, pct, below100, total: items.length, sumAll,
+      line1: `GenRank 병원 ${r46[0] ? r46[0].rank : 4}~${r46.length ? r46[r46.length - 1].rank : 6}위(${names}) 전문의 합 ${fmtInt(sum46)}명 = 1위 ${top.name}(${fmtInt(topSpec)}명)의 ${pct}%`,
+      line2: `상위 ${items.length}곳 중 ${below100}곳이 전문의 100명 미만`,
+    };
+    out.byCat.healthcare = [out.healthcare.line1, out.healthcare.line2];
+  }
+  const re = cats.realestate;
+  if (re && re.items && re.items.length > 1) {
+    const top10 = re.items.slice(0, 10);
+    const guN = top10.filter((it) => it.kind === 'district').length;
+    const a = re.items[0], b = re.items[1];
+    out.byCat.realestate = [`주거 상위 ${top10.length}곳 중 ${guN}곳이 자치구 — 1위 ${a.name}(${fmt1(a.score)}), 2위 ${b.name}(${fmt1(b.score)})`];
+  }
+  const sh = cats.shopping;
+  if (sh && sh.items && sh.items.length) {
+    const top = sh.items[0];
+    const mv = [...sh.items].filter((it) => typeof it.rank_delta === 'number').sort((a, b) => b.rank_delta - a.rank_delta)[0];
+    out.byCat.shopping = [`쇼핑 1위 ${top.name}(${fmt1(top.score)})${mv && mv.rank_delta >= 2 ? ` · 이번 주 최대 상승 ${mv.name} +${mv.rank_delta}계단 (전국 ${mv.rank}위)` : ''}`];
+  }
+  const cu = cats.cultural;
+  if (cu && cu.items && cu.items.length > 1) {
+    const top = cu.items[0], second = cu.items[1];
+    const ratio = second.score ? (top.score / second.score).toFixed(1) : '—';
+    out.byCat.cultural = [`문화 1위 ${top.name}(${fmt1(top.score)})은 2위 ${second.name}(${fmt1(second.score)})의 ${ratio}배`];
+  }
+  const tr = cats.travel;
+  if (tr && tr.items && tr.items.length) {
+    const top = tr.items[0];
+    const mv = [...tr.items].filter((it) => typeof it.rank_delta === 'number').sort((a, b) => b.rank_delta - a.rank_delta)[0];
+    out.byCat.travel = [`관광 1위 ${top.name}(${fmt1(top.score)})${mv && mv.rank_delta >= 2 ? ` · 이번 주 최대 상승 ${mv.name} +${mv.rank_delta}계단 (전국 ${mv.rank}위)` : ''}`];
+  }
+  return out;
+}
+
+function renderDiscoveryStrip() {
+  const el = $('#discovery');
+  if (!el) return;
+  const lines = (state.discoveries && state.discoveries.byCat[state.category]) || [];
+  if (!lines.length) { el.hidden = true; el.innerHTML = ''; return; }
+  const src = state.category === 'healthcare' ? '출처: GenRank.com · 건강보험심사평가원' : '출처: GenRank.com';
+  el.innerHTML = lines.map((t, i) => i === 0
+    ? `<div class="disc-line"><span class="disc-tag">발견:</span> <span class="disc-text">${esc(t)}</span></div>`
+    : `<div class="disc-line disc-sub"><span class="disc-text">${esc(t)}</span></div>`).join('')
+    + `<div class="disc-src">${esc(src)}</div>`;
+  el.hidden = false;
+}
+
+const SAVED_STORAGE_KEY = 'aiSeoul3d.saved.v1';
+function loadSaved() {
+  try {
+    const raw = localStorage.getItem(SAVED_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x) => x && typeof x.cat === 'string' && typeof x.key === 'string') : [];
+  } catch (_) { return []; }
+}
+let SAVED = loadSaved();
+const savedId = (catId, key) => `${catId}:${key}`;
+function isSaved(catId, key) { return SAVED.some((x) => x.cat === catId && x.key === key); }
+function persistSaved() { try { localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(SAVED)); } catch (_) { /* 저장소가 막혀 있으면 이번 세션만 유지 */ } }
+function refreshSavedIndicator() {
+  const btn = $('#searchBtn');
+  if (btn) btn.classList.toggle('has-saved', SAVED.length > 0);
+}
+function toggleSaved(catId, item) {
+  const id = savedId(catId, item.key);
+  const on = !SAVED.some((x) => savedId(x.cat, x.key) === id);
+  if (on) SAVED.push({ cat: catId, key: item.key, name: item.name, district: item.district || '', at: Date.now() });
+  else SAVED = SAVED.filter((x) => savedId(x.cat, x.key) !== id);
+  persistSaved();
+  refreshSavedIndicator();
+  showToast(on ? '저장했습니다 — 검색(돋보기)에서 다시 볼 수 있어요' : '저장을 해제했습니다');
+  return on;
+}
+
 function renderDetail(item) {
-  const cat = state.cats[state.category];
-  const rt = catRuntime[state.category];
+  const catId = item._catId || state.category;
+  const cat = state.cats[catId];
+  const rt = catRuntime[catId];
   const wi = state.weekIndex;
   const s = itemAt(item, wi);
   const prev = wi > 0 ? itemAt(item, wi - 1) : null;
@@ -1351,7 +1630,7 @@ function renderDetail(item) {
       <span class="d-chip kind">전국 ${cat.total ?? '—'}곳 중</span>
     </div>
     <h2 class="d-name">${esc(item.name)}</h2>
-    <div class="d-district">서울 ${esc(item.district || '')}${item.district ? ' · ' : ''}GenRank AI 추천 순위 · ${esc(cat.week_start)} 에디션</div>
+    <div class="d-district">서울 ${esc(item.district || '')}${item.district ? ' · ' : ''}GenRank AI 추천 순위 · 측정 주 ${esc(cat.week_start)}</div>
     <div class="d-rank-row">
       <div class="d-rank">${rankNow != null ? `#${rankNow}` : '—'}<small>위</small></div>
       <div>${rankNow != null ? deltaPill(delta) : '<span class="d-delta flat">이 주에는 30위 밖</span>'}</div>
@@ -1362,25 +1641,46 @@ function renderDetail(item) {
     html += `<p class="d-note">선택한 주차(${esc(state.weeks[wi])})의 GenRank 히스토리 상위 30위 안에 들지 않아 지도에서 잠시 숨김 처리됩니다. 슬라이더를 최신 주차로 옮기면 최신 순위를 볼 수 있습니다.</p>`;
   }
 
+  // 바로가기 — 전화 걸기(심평원 전화번호) · 길찾기(네이버 지도 검색) · 저장(localStorage)
+  const savedNow = isSaved(catId, item.key);
+  const telHref = item.hira && item.hira.telno ? String(item.hira.telno).replace(/[^0-9+]/g, '') : '';
+  const mapQuery = item.hira && item.hira.addr ? `${item.name} ${item.hira.addr}` : `${item.name} 서울`;
+  const mapUrl = `https://map.naver.com/p/search/${encodeURIComponent(mapQuery)}`;
+  html += `<div class="d-actions">
+    ${telHref ? `<a class="d-act" href="tel:${esc(telHref)}" aria-label="${esc(item.name)} 전화 걸기">${ICON.phone}전화 걸기</a>` : ''}
+    <a class="d-act" href="${mapUrl}" target="_blank" rel="noopener" aria-label="${esc(item.name)} 길찾기">${ICON.directions}길찾기</a>
+    <button type="button" class="d-act${savedNow ? ' saved' : ''}" id="saveBtn" aria-pressed="${savedNow}">${savedNow ? ICON.bookmarkOn : ICON.bookmark}${savedNow ? '저장됨' : '저장'}</button>
+  </div>`;
+
   if (item.hira) {
     const h = item.hira;
-    const etc = [h.mdeptSdrCnt ? `의과 ${h.mdeptSdrCnt}명` : '', h.detySdrCnt ? `치과 ${h.detySdrCnt}명` : '', h.cmdcSdrCnt ? `한방 ${h.cmdcSdrCnt}명` : ''].filter(Boolean).join(' · ');
+    const etc = [h.mdeptSdrCnt ? `의과 ${fmtInt(h.mdeptSdrCnt)}명` : '', h.detySdrCnt ? `치과 ${fmtInt(h.detySdrCnt)}명` : '', h.cmdcSdrCnt ? `한방 ${fmtInt(h.cmdcSdrCnt)}명` : ''].filter(Boolean).join(' · ');
+    let discLine = '';
+    const disc = state.discoveries && state.discoveries.healthcare;
+    if (disc && typeof h.specialists === 'number' && disc.topSpec) {
+      if (item.rank === 1) {
+        discLine = `1위 ${esc(item.name)} 전문의 ${fmtInt(h.specialists)}명은 상위 ${disc.total}곳 합(${fmtInt(disc.sumAll)}명)의 ${(h.specialists / disc.sumAll * 100).toFixed(1)}% · 4~6위 3곳 합(${fmtInt(disc.sum46)}명)의 ${(h.specialists / disc.sum46).toFixed(1)}배`;
+      } else {
+        discLine = `전문의 ${fmtInt(h.specialists)}명 = 1위 ${esc(disc.topName)}(${fmtInt(disc.topSpec)}명)의 ${(h.specialists / disc.topSpec * 100).toFixed(1)}% · 상위 ${disc.total}곳 중 ${disc.below100}곳이 100명 미만`;
+      }
+    }
     html += `<div class="d-section">
       <div class="hira">
-        <div class="hira-head"><span class="seal">✓</span>건강보험심사평가원 공식 데이터 · 병원정보서비스(15001698)</div>
+        <div class="hira-head"><span class="seal">${ICON.check}</span>건강보험심사평가원 공식 데이터 · 병원정보서비스(15001698)</div>
         <div class="hira-big">
-          <div class="hb"><span>전문의 (과목별)</span><b>${h.specialists ?? '—'}<small>명</small></b></div>
-          <div class="hb"><span>총 의사 수</span><b>${h.drTotCnt ?? '—'}<small>명</small></b></div>
+          <div class="hb"><span>전문의 (과목별)</span><b>${fmtInt(h.specialists)}<small>명</small></b></div>
+          <div class="hb"><span>총 의사 수</span><b>${fmtInt(h.drTotCnt)}<small>명</small></b></div>
         </div>
         <dl class="hira-rows">
           <div><dt>종별</dt><dd>${esc(h.clCdNm || '—')}</dd></div>
-          <div><dt>전문의</dt><dd>${h.specialists ?? '—'}명${etc ? ` (${etc})` : ''}</dd></div>
+          <div><dt>전문의</dt><dd>${fmtInt(h.specialists)}명${etc ? ` (${etc})` : ''}</dd></div>
           <div><dt>주소</dt><dd>${esc(h.addr || '—')}</dd></div>
           <div><dt>전화</dt><dd>${esc(h.telno || '—')}</dd></div>
           <div><dt>개원</dt><dd>${esc(h.estbDd || '—')}</dd></div>
           <div><dt>심평원</dt><dd>${esc(h.name || '')}</dd></div>
         </dl>
-        <div class="hira-sub">출처: 건강보험심사평가원. GenRank AI 순위와 심평원 공식 의사·전문의 수를 같은 카드에서 나란히 비교합니다. 지도 좌표도 심평원 API의 XPos·YPos(경도·위도)를 그대로 사용했습니다.</div>
+        ${discLine ? `<div class="hira-disc"><span class="disc-tag">발견:</span> ${discLine}</div>` : ''}
+        <div class="hira-sub">출처: 건강보험심사평가원. GenRank AI 순위와 심평원 공식 의사·전문의 수를 같은 카드에서 나란히 비교합니다. 지도 좌표도 심평원 API의 XPos·YPos(경도·위도)를 그대로 사용했습니다. AI 추천 순위는 품질·판매 순위가 아닙니다.</div>
       </div>
     </div>`;
   }
@@ -1407,10 +1707,10 @@ function renderDetail(item) {
   }
 
   html += `<div class="d-links">
-    <a class="primary" href="https://www.genrank.com/ko-kr/e/${encodeURIComponent(item.slug || item.name)}" target="_blank" rel="noopener">GenRank.com에서 보기 ↗</a>
-    <button type="button" id="copyLinkBtn">🔗 이 화면 링크 복사</button>
+    <a class="primary" href="https://www.genrank.com/ko-kr/e/${encodeURIComponent(item.slug || item.name)}" target="_blank" rel="noopener">GenRank.com에서 보기${ICON.external}</a>
+    <button type="button" id="copyLinkBtn">${ICON.link}이 화면 링크 복사</button>
   </div>
-  <p class="d-note">출처: GenRank.com (${esc(cat.week_start)} 에디션 · ${esc(cat.key)})${item.hira ? ' · 출처: 건강보험심사평가원' : ''}. GenRank 순위는 전국 기준이며, 3D 지도에는 서울에 있는 항목만 좌표로 매핑했습니다(서울 매핑 ${cat.mappedCount}/${cat.rankingCount}).</p>`;
+  <p class="d-note">출처: GenRank.com (측정 주 ${esc(cat.week_start)} · ${esc(cat.key)})${item.hira ? ' · 출처: 건강보험심사평가원' : ''}. GenRank 순위는 전국 기준이며, 3D 지도에는 서울에 있는 항목만 좌표로 매핑했습니다(서울 매핑 ${cat.mappedCount}/${cat.rankingCount}). AI 추천 순위는 품질·판매 순위가 아닙니다.</p>`;
 
   body.innerHTML = html;
   detail.hidden = false;
@@ -1422,6 +1722,13 @@ function renderDetail(item) {
   }));
   const copyBtn = detail.querySelector('#copyLinkBtn');
   if (copyBtn) copyBtn.addEventListener('click', copyShareLink);
+  const saveBtn = detail.querySelector('#saveBtn');
+  if (saveBtn) saveBtn.addEventListener('click', () => {
+    const now = toggleSaved(catId, item);
+    saveBtn.classList.toggle('saved', now);
+    saveBtn.setAttribute('aria-pressed', String(now));
+    saveBtn.innerHTML = (now ? ICON.bookmarkOn : ICON.bookmark) + (now ? '저장됨' : '저장');
+  });
 }
 
 function renderDistrictSummary(d) {
@@ -1440,7 +1747,7 @@ function renderDistrictSummary(d) {
   } else {
     html += `<div class="d-section"><p class="d-note">이 탭(${esc(cat.label)})의 상위 60위 안에는 ${esc(d.name)}에 매핑되는 GenRank 항목이 없습니다. 다른 탭을 눌러 보거나 빛기둥을 클릭해 보세요.</p></div>`;
   }
-  html += `<div class="d-links"><a class="primary" href="https://www.genrank.com/ko-kr/c/${esc(cat.key)}" target="_blank" rel="noopener">GenRank.com ${esc(cat.label)} 순위 전체 보기 ↗</a></div>`;
+  html += `<div class="d-links"><a class="primary" href="https://www.genrank.com/ko-kr/c/${esc(cat.key)}" target="_blank" rel="noopener">GenRank.com ${esc(cat.label)} 순위 전체 보기${ICON.external}</a></div>`;
   detail.querySelector('#detailBody').innerHTML = html;
   detail.hidden = false;
   detail.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => {
@@ -1481,6 +1788,7 @@ async function copyShareLink() {
 function hideDetail() {
   $('#detail').hidden = true;
   state.selectedKey = null;
+  state.selectedDistrictKey = null;
   updateLabelContent();
 }
 
@@ -1519,6 +1827,8 @@ function selectItem(item, { fly = true, source = 'ui', updateHash = true } = {})
     if (owner) setCategory(owner, { keepSelection: true, silent: true });
   }
   state.selectedKey = item.key;
+  const selDist = item.district ? districtByName.get(item.district) : null;
+  state.selectedDistrictKey = selDist ? selDist.key : null;
   hideSearch();
   updateLabelContent();
   renderDetail(item);
@@ -1534,6 +1844,7 @@ function selectDistrict(d) {
     return;
   }
   state.selectedKey = null;
+  state.selectedDistrictKey = d.key;
   updateLabelContent();
   renderDistrictSummary(d);
   const target = new THREE.Vector3(d.x, Math.max(70, d.topY * 0.4 + 80), d.z);
@@ -1556,11 +1867,13 @@ function setCategory(catId, { keepSelection = false, silent = false } = {}) {
   for (const cid of CAT_ORDER) if (catRuntime[cid]) catRuntime[cid].group.visible = cid === catId;
   if (!keepSelection) {
     state.selectedKey = null;
+    state.selectedDistrictKey = null;
     $('#detail').hidden = true;
     history.replaceState(null, '', `#${catId}`);
   }
   rebuildLabels();
   updateAttribution();
+  renderDiscoveryStrip();
   updateLabelContent();
   if (!silent) hideSearch();
 }
@@ -1571,8 +1884,13 @@ function updateAttribution() {
   const wi = state.weekIndex;
   const week = state.weeks[wi] || cat.week_start;
   const isLatest = wi === state.weeks.length - 1;
-  let html = `<b>출처: GenRank.com</b> · ${esc(week)}${isLatest ? '' : ' (히스토리)'} · 전국 기준<span class="sep">·</span><a href="${esc(cat.url)}" target="_blank" rel="noopener">${esc(cat.key)}</a><br>서울 매핑 ${cat.mappedCount}/${cat.rankingCount}곳`;
+  let html = `<b>출처: GenRank.com</b> · 측정 주 ${esc(week)}${isLatest ? '' : ' (히스토리)'} · 전국 기준<span class="sep">·</span><a href="${esc(cat.url)}" target="_blank" rel="noopener">${esc(cat.key)}</a><br>서울 매핑 ${cat.mappedCount}/${cat.rankingCount}곳`;
   if (state.category === 'healthcare') html += `<span class="sep">·</span><b>출처: 건강보험심사평가원</b> (15001698)`;
+  html += `<br>AI 추천 순위는 품질·판매 순위가 아닙니다.`;
+  if (state.dataSource === 'local-snapshot') {
+    const gen = state.data && state.data.generated_at ? String(state.data.generated_at).slice(0, 10) : '';
+    html += `<span class="data-status">실시간 API에 연결하지 못해 내장 스냅샷${gen ? `(${esc(gen)} 수집)` : ''}을 표시 중입니다</span>`;
+  }
   $('#attribution').innerHTML = html;
 }
 
@@ -1581,11 +1899,11 @@ function updateTimelineUI() {
   const weeks = state.weeks;
   const latest = weeks.length - 1;
   $('#weekLabel').textContent = `${shortDate(weeks[wi])}${wi === latest ? ' · 최신' : ''}`;
-  $('#weekLabel').title = `${weeks[wi]} GenRank 에디션`;
+  $('#weekLabel').title = `${weeks[wi]} GenRank 측정 주`;
   const range = $('#weekRange');
   range.max = String(latest);
   range.value = String(wi);
-  $('#playBtn').textContent = state.playing ? '⏸' : '▶';
+  $('#playBtn').innerHTML = state.playing ? ICON.pause : ICON.play;
   $('#playBtn').setAttribute('aria-label', state.playing ? '타임랩스 일시정지' : '주간 타임랩스 재생');
 }
 
@@ -1630,7 +1948,7 @@ function setTheme(theme, { silent = false } = {}) {
   document.body.dataset.theme = theme;
   document.querySelectorAll('#themeSwitch button').forEach((b) => b.classList.toggle('active', b.dataset.theme === theme));
   applyBuildingTheme(theme);
-  if (!silent) showToast({ day: '☀️ 낮 — 건축적 데이라이트', sunset: '🌇 노을 — 골든 아워', night: '🌃 야경 — 빛기둥 스카이라인' }[theme]);
+  if (!silent) showToast({ day: '낮 — 건축적 데이라이트', sunset: '노을 — 골든 아워', night: '야경 — 빛기둥 스카이라인' }[theme]);
 }
 
 /* ================================================================== */
@@ -1704,12 +2022,39 @@ function openSearch() {
   $('#searchBtn').classList.add('active');
   $('#searchInput').focus();
   if ($('#searchInput').value) runSearch($('#searchInput').value);
+  else renderSaved();
+}
+
+/* 검색 팝오버 — 입력이 비어 있으면 저장한 항목을 먼저 보여 준다 */
+function openSavedItem(catId, key) {
+  const it = ALL_ITEMS.find((x) => x.key === key && x._catId === catId);
+  if (!it) return;
+  $('#searchInput').value = '';
+  hideSearch();
+  if (state.category !== it._catId) setCategory(it._catId, { keepSelection: true, silent: true });
+  selectItem(it._item, { fly: true, source: 'search' });
+}
+function renderSaved() {
+  const box = $('#searchResults');
+  const rows = [];
+  for (const s of SAVED) {
+    const it = ALL_ITEMS.find((x) => x.key === s.key && x._catId === s.cat);
+    if (!it) continue;
+    rows.push(`<button type="button" class="search-item" data-key="${esc(it.key)}" data-cat="${esc(it._catId)}">
+      <span class="sr-rank">저장</span><span>${esc(it.name)}</span><span class="sr-cat">${esc(it._catLabel)}${it.district ? ' · ' + esc(it.district) : ''}</span></button>`);
+  }
+  if (!rows.length) { box.hidden = true; box.innerHTML = ''; return false; }
+  box.innerHTML = `<div class="search-head"><span>저장한 항목</span><b>${rows.length}곳</b></div>` + rows.join('')
+    + `<div class="search-hint">검색어를 입력하면 서울 123곳을 찾습니다. 항목을 다시 열어 저장을 누르면 해제됩니다.</div>`;
+  box.querySelectorAll('.search-item').forEach((b) => b.addEventListener('click', () => openSavedItem(b.dataset.cat, b.dataset.key)));
+  box.hidden = false;
+  return true;
 }
 
 function runSearch(q) {
   const box = $('#searchResults');
   const query = q.trim().toLowerCase();
-  if (!query) { box.hidden = true; box.innerHTML = ''; return; }
+  if (!query) { if (renderSaved()) return; box.hidden = true; box.innerHTML = ''; return; }
   const scored = [];
   for (const it of ALL_ITEMS) {
     const hay = `${it.name} ${it.district || ''} ${it.key} ${it._catLabel}`.toLowerCase();
@@ -1759,7 +2104,7 @@ function startTour() {
   setTheme('sunset', { silent: true });
   state.tour = { idx: -1, timer: null };
   $('#tourBtn').classList.add('running');
-  $('#tourBtn').innerHTML = '<span class="lbl-long">■ 투어 중지</span><span class="lbl-short">■</span>';
+  $('#tourBtn').innerHTML = `<span class="lbl-long">${ICON.stop}투어 중지</span><span class="lbl-short">${ICON.stop}</span>`;
   setDrawer(false);
   runTourStep(0);
 }
@@ -1767,7 +2112,7 @@ function runTourStep(idx) {
   if (!state.tour) return;
   if (idx >= TOUR_HEROES.length) {
     stopTour(true);
-    showToast('시연 투어 완료 — 다시 보기: ▶ 시연 투어');
+    showToast('시연 투어 완료 — 다시 보기: 시연 투어');
     return;
   }
   state.tour.idx = idx;
@@ -1788,7 +2133,7 @@ function stopTour(silent = false) {
   clearTimeout(state.tour.timer);
   state.tour = null;
   $('#tourBtn').classList.remove('running');
-  $('#tourBtn').innerHTML = '<span class="lbl-long">▶ 시연 투어</span><span class="lbl-short">▶</span>';
+  $('#tourBtn').innerHTML = `<span class="lbl-long">${ICON.play}시연 투어</span><span class="lbl-short">${ICON.play}</span>`;
   $('#tourBanner').hidden = true;
   if (!silent && state.loaded) showToast('시연 투어를 중지했습니다');
 }
@@ -1866,8 +2211,17 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   const now = performance.now();
   if (now - lastHoverCheck < 110) return;
   lastHoverCheck = now;
-  renderer.domElement.style.cursor = pickAt(e.clientX, e.clientY) ? 'pointer' : '';
+  const pick = pickAt(e.clientX, e.clientY);
+  renderer.domElement.style.cursor = pick ? 'pointer' : '';
+  let hk = null;
+  if (pick) {
+    const d = pick.type === 'district' ? pick.district
+      : (pick.type === 'item' && pick.item.district ? districtByName.get(pick.item.district) : null);
+    hk = d ? d.key : null;
+  }
+  state.hoverDistrictKey = hk;
 });
+renderer.domElement.addEventListener('pointerleave', () => { state.hoverDistrictKey = null; });
 
 /* ================================================================== */
 /* 17. UI 이벤트 연결                                                   */
@@ -1927,6 +2281,7 @@ function onResize() {
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.setSize(w, h);
+  for (const d of districts) d.edgeMat.resolution.set(w, h);
 }
 
 /* ================================================================== */
@@ -1955,6 +2310,7 @@ function animate(now) {
     updateDistricts(dt);
     updateBeacons(dt);
     updateLabels();
+    updateDistrictLabels();
   }
   renderer.render(scene, camera);
 }
@@ -1983,6 +2339,7 @@ async function fetchJsonTimeout(url, ms) {
 }
 
 async function loadStaticData() {
+  let apiError = null;
   // 1) ctrl-j 캐시 API 먼저 시도 (최대 2.5초)
   try {
     const snap = await fetchJsonTimeout(`${CTRLJ_API_BASE}/snapshot`, API_TIMEOUT_MS);
@@ -1994,9 +2351,10 @@ async function loadStaticData() {
     }
     throw new Error('snapshot payload missing categories');
   } catch (err) {
-    console.info('[AI가 그린 서울] ctrl-j API 사용 불가 → 로컬 스냅샷 폴백:', (err && err.message) || err);
+    apiError = (err && err.message) || String(err);
+    console.info('[AI가 그린 서울] ctrl-j API 사용 불가 → 로컬 스냅샷 폴백:', apiError);
   }
-  // 2) 로컬 정적 스냅샷 폴백
+  // 2) 로컬 정적 스냅샷 폴백 — 조용한 폴백 대신 화면에 상태를 알린다
   const genrankRes = await fetch('./data/seoul_genrank.json', { cache: 'no-cache' });
   if (!genrankRes.ok) throw new Error('GenRank 데이터를 불러오지 못했습니다 (' + genrankRes.status + ')');
   const genrank = await genrankRes.json();
@@ -2005,7 +2363,7 @@ async function loadStaticData() {
     const hiraRes = await fetch('./data/seoul_hira.json', { cache: 'no-cache' });
     if (hiraRes.ok) hira = await hiraRes.json();
   } catch (_) { /* 심평원 스냅샷은 없어도 3D 는 동작한다 */ }
-  return { genrank, hira, source: 'local-snapshot' };
+  return { genrank, hira, source: 'local-snapshot', fallbackReason: apiError || 'api-unavailable' };
 }
 
 async function boot() {
@@ -2027,6 +2385,9 @@ async function boot() {
     state.cats = genrank.categories;
     state.weeks = genrank.categories[state.category].weeks;
     state.weekIndex = state.weeks.length - 1;
+    state.dataSource = loaded.source;
+    state.fallbackReason = loaded.fallbackReason || null;
+    state.discoveries = computeDiscoveries(genrank);
     for (const cid of CAT_ORDER) for (const it of state.cats[cid].items) it._catId = cid;
 
     buildDistricts(districtsGeo);
@@ -2036,10 +2397,12 @@ async function boot() {
     ALL_ITEMS = allItems();
 
     buildTabs();
+    refreshSavedIndicator();
     setCategory(state.category, { silent: true });
     for (const cid of CAT_ORDER) catRuntime[cid].group.visible = cid === state.category;
     updateTimelineUI();
     updateAttribution();
+    renderDiscoveryStrip();
     setTheme('sunset', { silent: true });
 
     // 초기 상태를 목표 테마·높이로 즉시 수렴시켜(저프레임 환경에서도) 첫 화면부터 완성된 모습 보장
@@ -2051,8 +2414,8 @@ async function boot() {
     setTimeout(() => { const l = $('#loading'); if (l) l.remove(); }, 800);
     if (bootHash && bootHash !== '#realestate') applyHash(bootHash);
 
-    const snap = (n = 160) => { for (let i = 0; i < n; i++) { lerpTheme(0.1); applyThemeAndFx(0.1); updateDistricts(0.1); updateBeacons(0.1); updateLabels(); } };
-    window.__seoul = { state, camera, controls, catRuntime, districts, themeCur, themeTarget, fx, CAT_VISUAL, snap, flyTo, selectItem, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, shareUrl, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE };
+    const snap = (n = 160) => { for (let i = 0; i < n; i++) { lerpTheme(0.1); applyThemeAndFx(0.1); updateDistricts(0.1); updateBeacons(0.1); updateLabels(); updateDistrictLabels(); } };
+    window.__seoul = { state, camera, controls, catRuntime, districts, districtByName, guLabels, themeCur, themeTarget, fx, CAT_VISUAL, snap, flyTo, selectItem, selectDistrict, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, shareUrl, toggleSaved, renderDiscoveryStrip, renderDetail, updateDistrictLabels, updateLabels, SAVED: () => SAVED, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE };
     console.info('[AI가 그린 서울] ready', {
       dataSource: loaded.source,
       weeks: state.weeks.length,
