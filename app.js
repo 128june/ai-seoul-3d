@@ -165,8 +165,36 @@ const state = {
   toggles: Object.fromEntries(TOGGLE_DEFS.map((t) => [t.id, true])),
   selectedKey: null, selectedDistrictKey: null, hoverDistrictKey: null, compareKeys: null, playing: false, tour: null, loaded: false,
   dataSource: null, fallbackReason: null, discoveries: null,
+  heightMode: 'ai', official: null, officialByCat: {}, morph: { from: 0, to: 0, t0: -1e9, dur: 0 }, quiz: null,
 };
 const fx = { height: 1, waves: 1, glint: 1, sky: 1, fog: 1, windows: 1, spires: 1 };
+
+/* 높이 기준 모프 — AI 추천 ↔ 실제 공식. 650ms cubic ease-out, prefers-reduced-motion 시 즉시 전환. */
+const MORPH_MS = 650;
+const REDUCED_MOTION = (() => {
+  try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; }
+})();
+function easeOutCubic(t) { return 1 - Math.pow(1 - clamp(t, 0, 1), 3); }
+function morphBlend(now = performance.now()) {
+  const m = state.morph;
+  if (!m) return 0;
+  if (m.dur <= 0) return m.to;
+  const t = clamp((now - m.t0) / m.dur, 0, 1);
+  if (t >= 1) return m.to;
+  return m.from + (m.to - m.from) * easeOutCubic(t);
+}
+function morphRunning(now = performance.now()) {
+  const m = state.morph;
+  return !!(m && m.dur > 0 && now - m.t0 < m.dur);
+}
+function startMorph(to) {
+  const now = performance.now();
+  const from = morphBlend(now);
+  const dur = REDUCED_MOTION ? 0 : MORPH_MS;
+  state.morph = dur === 0
+    ? { from: to, to, t0: now - MORPH_MS, dur: 0 }
+    : { from, to, t0: now, dur };
+}
 
 function itemAt(item, wi) {
   const s = item.series?.[wi];
@@ -1164,16 +1192,29 @@ function labelDelta(item, wi) {
 
 function updateLabelContent() {
   const wi = state.weekIndex;
+  const off = state.officialByCat ? state.officialByCat[state.category] : null;
+  const useOff = state.heightMode === 'official' && !!off;
   for (const L of labels) {
     const s = itemAt(L.item, wi);
     const rank = s ? s.rank : null;
     const d = labelDelta(L.item, wi);
-    const key = `${rank}|${d}|${state.selectedKey === L.item.key}`;
+    const o = useOff ? off.byKey[L.item.key] : null;
+    const key = `${rank}|${d}|${state.selectedKey === L.item.key}|${useOff ? (o ? 'o' + o.officialRank + ':' + o.gap : 'x') : 'ai'}`;
     if (L.lastContent === key) continue;
     L.lastContent = key;
-    L.rkEl.textContent = rank != null ? pad2(rank) : '–';
-    L.dlEl.innerHTML = rank != null ? deltaHtml(d) : '';
-    L.el.classList.toggle('top1', rank === 1);
+    if (useOff) {
+      if (o) {
+        L.rkEl.textContent = pad2(o.officialRank);
+        L.dlEl.innerHTML = deltaHtml(o.gap);
+      } else {
+        L.rkEl.textContent = '–';
+        L.dlEl.innerHTML = '<span class="pin-delta missing">공식 없음</span>';
+      }
+    } else {
+      L.rkEl.textContent = rank != null ? pad2(rank) : '–';
+      L.dlEl.innerHTML = rank != null ? deltaHtml(d) : '';
+    }
+    L.el.classList.toggle('top1', useOff ? !!(o && o.officialRank === 1) : rank === 1);
     L.el.classList.toggle('selected', state.selectedKey === L.item.key);
     L.el.classList.toggle('compare', !!(state.compareKeys && state.compareKeys.includes(L.item.key)));
   }
@@ -1398,34 +1439,64 @@ function updateBeacons(dt) {
   if (!rt) return;
   const wi = state.weekIndex;
   const tNow = shared.time.value;
+  const nowMs = performance.now();
+  const blend = morphBlend(nowMs);
+  const tweening = morphRunning(nowMs);
+  const off = state.officialByCat ? state.officialByCat[state.category] : null;
+  /* 발광(글로우) 강도 — 모드에 따라 부드럽게 보간 */
+  rt.bodyMat.emissiveIntensity = 0.72 + 0.26 * blend;
+  rt.haloMat.opacity = 0.17 + 0.10 * blend;
+  const hMul = clamp(fx.height, 0, 1);
 
   for (const b of rt.beacons) {
     const d = b.district;
     const s = itemAt(b.item, wi);
     const prev = wi > 0 ? itemAt(b.item, wi - 1) : null;
     const delta = (s && prev) ? prev.rank - s.rank : (s && wi === state.weeks.length - 1 ? b.item.rank_delta : null);
-    let targetH = 14;
+
+    /* AI 추천 높이 (GenRank 점수) */
+    let aiH = 14;
     if (s) {
       const norm = clamp(s.score / rt.maxScore, 0, 1.1);
       const base = b.isDistrictItem ? (46 + 330 * Math.pow(norm, 0.9)) : (70 + 630 * Math.pow(norm, 0.9));
-      targetH = 14 + base * clamp(fx.height, 0, 1);
+      aiH = 14 + base * hMul;
     }
-    b.curH = damp(b.curH, targetH, 3.2, dt);
+    /* 실제 공식 높이 (심평원 전문의 · 주민등록 인구 · 연간 입장객) — 공식 수치가 없는 항목은 14(작은 눈금) */
+    let offH = aiH;
+    let offValNorm = -1;
+    if (off) {
+      const o = off.byKey[b.item.key];
+      if (o) {
+        offValNorm = clamp(o.value / off.maxValue, 0, 1);
+        const baseOff = b.isDistrictItem ? (46 + 330 * Math.pow(offValNorm, 0.9)) : (70 + 630 * Math.pow(offValNorm, 0.9));
+        offH = 14 + baseOff * hMul;
+      } else {
+        offH = 14 + 10 * hMul;
+      }
+    }
+    const targetH = aiH + (offH - aiH) * blend;
+    if (tweening) b.curH = targetH; else b.curH = damp(b.curH, targetH, 3.2, dt);
     b.group.position.set(b.x, d.topY, b.z);
 
     b.body.scale.y = b.curH;
     b.crystal.position.y = b.curH + 12;
     b.halo.position.y = b.curH + 14;
     const pulse = 0.85 + 0.15 * Math.sin(tNow * 2.2 + b.x * 0.001);
-    b.halo.scale.setScalar(pulse);
+    let glowMul = 1;
+    if (off) {
+      const gOff = offValNorm >= 0 ? (0.7 + 0.9 * Math.pow(offValNorm, 0.9)) : 0.35;
+      glowMul = 1 + (gOff - 1) * blend;
+    }
+    b.halo.scale.setScalar(pulse * glowMul);
 
     // 가는 빛 핀 (모든 순위 지점)
-    b.pin.scale.y = b.curH * 1.12 + 320;
+    const missingOff = !!(off && offValNorm < 0);
+    b.pin.scale.y = b.curH * 1.12 + 320 * (1 - (missingOff ? 0.75 * blend : 0));
     b.pin.position.y = 0;
     const mover = s && delta != null && Math.abs(delta) >= 2;
     const activeMover = mover && fx.spires > 0.02;
     b.pinMat.color.copy(activeMover ? _c2.set(delta > 0 ? '#ffd56b' : '#ff7d95') : rt.accent);
-    b.pinMat.opacity = (0.42 + 0.10 * pulse + (b.item.key === state.selectedKey ? 0.22 : 0)) + (activeMover ? 0.24 * fx.spires : 0);
+    b.pinMat.opacity = ((0.42 + 0.10 * pulse + (b.item.key === state.selectedKey ? 0.22 : 0)) + (activeMover ? 0.24 * fx.spires : 0)) * (missingOff ? (1 - 0.72 * blend) : 1);
 
     // 급등/급락 빛기둥
     b.beam.visible = activeMover;
@@ -1447,6 +1518,12 @@ function updateLabels() {
   const W = window.innerWidth, H = window.innerHeight;
   const bottomPad = W <= 560 ? 200 : 78;
   const wi = state.weekIndex;
+  const offMode = state.officialByCat ? state.officialByCat[state.category] : null;
+  const useOff = state.heightMode === 'official' && !!offMode;
+  const effLabelRank = (c) => {
+    if (useOff) { const o = offMode.byKey[c.L.item.key]; return o ? o.officialRank : 999; }
+    return c.s.rank;
+  };
   const candidates = [];
   for (const L of labels) {
     const s = itemAt(L.item, wi);
@@ -1462,11 +1539,16 @@ function updateLabels() {
     candidates.push({ L, s, sx, sy, onScreen, dist, selected: L.item.key === state.selectedKey });
     L.el.style.display = 'none';
   }
-  candidates.sort((a, b) => (Number(b.selected) - Number(a.selected)) || (a.s.rank - b.s.rank));
+  candidates.sort((a, b) => {
+    if (Number(b.selected) !== Number(a.selected)) return Number(b.selected) - Number(a.selected);
+    const ra = effLabelRank(a), rb = effLabelRank(b);
+    return ra - rb;
+  });
   const placed = [];
   for (const c of candidates) {
     if (!c.onScreen) continue;
-    const show = c.selected || c.s.rank <= 8 || (c.dist < 5200 && c.s.rank <= 14);
+    const rk = effLabelRank(c);
+    const show = c.selected || rk <= 8 || (c.dist < 5200 && rk <= 14);
     if (!show) continue;
     const w = 28 + Math.min(c.L.item.name.length, 18) * 11 + 24;
     const h = 62; // body + line + dot
@@ -1601,6 +1683,143 @@ function disc0SpecRank(key) {
   return hc && hc.specRankByKey ? (hc.specRankByKey[key] || null) : null;
 }
 
+/* ================================================================== */
+/* 8b. 실제 공식 데이터 런타임 — 병원(심평원) + 주거·문화·관광(공식)     */
+/* ================================================================== */
+const SHOPPING_NO_DATA_NOTE = '공개된 무인증 공식 수치 없음 · AI 추천 추세만 표시';
+
+function shortMetricName(name) {
+  let s = String(name || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+  if (/한강성심/.test(s)) return '한강성심';
+  if (/서울대학교병원/.test(s)) return '서울대병원';
+  if (/고려대구로/.test(s)) return '고려대구로';
+  if (/국립중앙박물관/.test(s)) return '국립중앙박물관';
+  if (/서울시립미술관/.test(s)) return '서울시립미술관';
+  if (/서울스카이/.test(s)) return '서울스카이';
+  if (/롯데월드/.test(s)) return '롯데월드';
+  if (/서대문자연사박물관/.test(s)) return '서대문자연사박물관';
+  if (/창덕궁/.test(s)) return '창덕궁';
+  if (/국립현대미술관/.test(s)) return '국립현대미술관';
+  return s.replace(/\s*병원$/, '').trim();
+}
+
+/* 카테고리별 공식 데이터 런타임을 만든다 — 모든 수치는 실측 JSON(hira · seoul_official_extra)에서 읽는다 */
+function buildOfficialRuntime() {
+  const out = {};
+  const datasets = (state.official && state.official.datasets) || null;
+  for (const cid of CAT_ORDER) {
+    const cat = state.cats && state.cats[cid];
+    if (!cat) continue;
+    if (cid === 'healthcare') {
+      const rows = [];
+      for (const it of cat.items) {
+        const h = it.hira;
+        if (!h || typeof h.specialists !== 'number') continue;
+        rows.push({ key: it.key, name: it.name, short: shortMetricName(it.name), value: h.specialists, aiRank: it.rank ?? null, officialRank: 0, gap: 0 });
+      }
+      if (!rows.length) { out[cid] = null; continue; }
+      rows.sort((a, b) => (b.value - a.value) || ((a.aiRank ?? 999) - (b.aiRank ?? 999)));
+      rows.forEach((r, i) => { r.officialRank = i + 1; r.gap = (r.aiRank ?? r.officialRank) - r.officialRank; });
+      out[cid] = {
+        ds: {
+          source: '건강보험심사평가원 병원정보서비스(15001698)', sourceShort: '심평원 전문의 수',
+          metric: '전문의 수', metricShort: '전문의 수', unit: '명', periodLabel: '심평원 병원정보서비스',
+          publisher: '건강보험심사평가원', url: 'https://www.data.go.kr/data/15001698/openapi.do',
+          scopeLabel: `서울 매핑 ${rows.length}곳`, scopeCount: rows.length, method: '',
+        },
+        rows, byKey: Object.fromEntries(rows.map((r) => [r.key, r])), maxValue: rows[0].value,
+        climb: rows.filter((r) => r.gap > 0).sort((a, b) => b.gap - a.gap)[0] || null,
+        drop: rows.filter((r) => r.gap < 0).sort((a, b) => a.gap - b.gap)[0] || null,
+        matched: rows.length, missing: cat.items.length - rows.length,
+      };
+      continue;
+    }
+    const d = datasets && datasets[cid];
+    if (!d || !d.available) { out[cid] = null; continue; }
+    const rows = [];
+    for (const it of cat.items) {
+      const o = d.items && d.items[it.key];
+      if (!o) continue;
+      rows.push({ key: it.key, name: it.name, short: shortMetricName(it.name), value: o.value, value2: o.value2, aiRank: it.rank ?? null, officialRank: o.officialRank, gap: (it.rank ?? o.officialRank) - o.officialRank });
+    }
+    if (!rows.length) { out[cid] = null; continue; }
+    rows.sort((a, b) => a.officialRank - b.officialRank);
+    const maxValue = Math.max(...rows.map((r) => r.value));
+    out[cid] = {
+      ds: d, rows, byKey: Object.fromEntries(rows.map((r) => [r.key, r])), maxValue,
+      climb: rows.filter((r) => r.gap > 0).sort((a, b) => b.gap - a.gap)[0] || null,
+      drop: rows.filter((r) => r.gap < 0).sort((a, b) => a.gap - b.gap)[0] || null,
+      matched: rows.length, missing: cat.items.length - rows.length,
+    };
+  }
+  return out;
+}
+
+function officialAvailable(catId) { return !!(state.officialByCat && state.officialByCat[catId]); }
+
+function officialBannerHtml(catId) {
+  const off = state.officialByCat && state.officialByCat[catId];
+  if (!off) return '';
+  const ds = off.ds;
+  const parts = [];
+  if (off.climb) parts.push(`<span class="up">${esc(off.climb.short)} ▲${off.climb.gap}</span> 상승`);
+  if (off.drop) parts.push(`<span class="down">${esc(off.drop.short)} ▼${-off.drop.gap}</span> 하락`);
+  const lead = catId === 'healthcare'
+    ? '높이 기준: <b>심평원 전문의 수</b>'
+    : `높이 기준: <b>${esc(ds.sourceShort || ds.metric)}</b> (${esc(ds.periodLabel)})`;
+  const scope = catId === 'healthcare'
+    ? `${esc(ds.scopeLabel)}`
+    : `${esc(ds.metric)} · ${esc(ds.scopeLabel)} 중 ${off.matched}곳 매칭` + (off.missing ? ` · 나머지 ${off.missing}곳 공식 수치 없음` : '');
+  const move = parts.length ? ` — ${parts.join(' · ')}` : '';
+  return `${lead}${move} · ${scope}`;
+}
+
+function updateMorphUI() {
+  const cid = state.category;
+  const off = state.officialByCat && state.officialByCat[cid];
+  const avail = !!off;
+  const mode = state.heightMode === 'official' && avail ? 'official' : 'ai';
+  document.querySelectorAll('#morphSwitch button').forEach((b) => {
+    const on = b.dataset.mode === mode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (b.dataset.mode === 'official') {
+      b.disabled = !avail;
+      b.title = avail
+        ? `${off.ds.source || '공식 데이터'}${off.ds.periodLabel ? ' · ' + off.ds.periodLabel : ''} — 높이와 발광을 공식 수치 기준으로 다시 세웁니다`
+        : SHOPPING_NO_DATA_NOTE;
+    }
+  });
+  const src = $('#morphSrc');
+  if (src) {
+    src.textContent = mode === 'official'
+      ? (off.ds.sourceShort || off.ds.metric)
+      : (avail ? 'GenRank AI 점수' : '공식 수치 없음 · AI 추세만');
+    src.title = mode === 'official' && avail ? off.ds.source : '';
+  }
+  const banner = $('#morphBanner');
+  if (banner) {
+    if (mode === 'official' && off) { banner.innerHTML = officialBannerHtml(cid); banner.hidden = false; }
+    else { banner.hidden = true; banner.innerHTML = ''; }
+  }
+  labelsRoot.classList.toggle('off-mode', mode === 'official');
+}
+
+function setHeightMode(mode, { silent = false } = {}) {
+  if (mode === 'official' && !officialAvailable(state.category)) {
+    if (!silent) showToast(SHOPPING_NO_DATA_NOTE);
+    mode = 'ai';
+  }
+  if (state.heightMode === mode) return;
+  state.heightMode = mode;
+  startMorph(mode === 'official' ? 1 : 0);
+  updateMorphUI();
+  updateLabelContent();
+  updateAttribution();
+  renderDiscoveryStrip();
+  if (!silent) showToast(mode === 'official' ? '실제 공식 데이터 기준으로 높이를 다시 세웁니다' : 'AI 추천 점수 기준 높이로 돌아왔습니다');
+}
+
 /* 모든 발견 문장은 실측 JSON(seoul_genrank.json · hira)에서 계산한다 — 숫자를 하드코딩하지 않는다 */
 function computeDiscoveries(genrank) {
   const cats = genrank.categories || {};
@@ -1667,15 +1886,74 @@ function computeDiscoveries(genrank) {
     const mv = [...tr.items].filter((it) => typeof it.rank_delta === 'number').sort((a, b) => b.rank_delta - a.rank_delta)[0];
     out.byCat.travel = [`관광 1위 ${top.name}(${fmt1(top.score)})${mv && mv.rank_delta >= 2 ? ` · 이번 주 최대 상승 ${mv.name} +${mv.rank_delta}계단 (전국 ${mv.rank}위)` : ''}`];
   }
+
+  /* 병원 외 탭 — 공식 데이터(행정안전부 주민등록 인구 · 주요관광지점 입장객) 대조 발견.
+   * 모든 문장은 state.officialByCat(실측 JSON에서 계산)에서 만들고 숫자를 하드코딩하지 않는다. */
+  out.official = {};
+  const off = state.officialByCat || {};
+  const moveText = (o) => {
+    const bits = [];
+    if (o.climb) bits.push(`${o.climb.short} ▲${o.climb.gap}(공식 ${o.climb.officialRank}위 · AI ${o.climb.aiRank}위)`);
+    if (o.drop) bits.push(`${o.drop.short} ▼${-o.drop.gap}(공식 ${o.drop.officialRank}위 · AI ${o.drop.aiRank}위)`);
+    return bits.join(', ');
+  };
+  const topAiItem = (cid) => [...(cats[cid]?.items || [])].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))[0];
+  const reOff = off.realestate;
+  if (reOff) {
+    const top = reOff.rows[0];
+    const aiTop = topAiItem('realestate');
+    const aiTopO = aiTop ? reOff.byKey[aiTop.key] : null;
+    const hero = aiTopO
+      ? `AI 1위 ${aiTop.name}(인구 ${fmtInt(aiTopO.value)}명 · 공식 ${aiTopO.officialRank}위) vs 인구 1위 ${top.short}(${fmtInt(top.value)}명 · AI ${top.aiRank}위)`
+      : `인구 1위 ${top.short} ${fmtInt(top.value)}명 · AI ${top.aiRank}위`;
+    const strip = `공식 기록(행정안전부 주민등록 인구 ${reOff.ds.periodLabel})으로 다시 세우면 — ${moveText(reOff)} · 자치구 ${reOff.matched}곳만 공식 수치 있음`;
+    out.official.realestate = { heroLine: hero, stripLine: strip, title: `${top.short} ${fmtInt(top.value)}명이 서울 25개 자치구 중 인구 1위 · GenRank AI 순위는 ${top.aiRank}위` };
+  }
+  const cuOff = off.cultural;
+  if (cuOff) {
+    const top = cuOff.rows[0];
+    const aiTop = topAiItem('cultural');
+    const aiTopO = aiTop ? cuOff.byKey[aiTop.key] : null;
+    let hero = `2025년 입장객 1위 ${top.short} ${fmtInt(top.value)}명 · AI ${top.aiRank}위`;
+    if (aiTopO && aiTop.key !== top.key) {
+      const diff = top.value - aiTopO.value;
+      hero = `AI 1위 ${aiTop.name}(${fmtInt(aiTopO.value)}명) vs 2025년 입장객 1위 ${top.short}(${fmtInt(top.value)}명) — ${diff > 0 ? fmtInt(diff) + '명 차이' : 'AI 우세'}`;
+    }
+    const strip = `공식 기록(주요관광지점 입장객 ${cuOff.ds.periodLabel})으로 다시 세우면 — ${moveText(cuOff)} · 공식 수치 ${cuOff.matched}곳만 있음`;
+    out.official.cultural = { heroLine: hero, stripLine: strip, title: `${top.short} ${fmtInt(top.value)}명이 2025년 서울 주요관광지점 입장객 1위` };
+  }
+  const trOff = off.travel;
+  if (trOff) {
+    const top = trOff.rows[0];
+    const aiTop = topAiItem('travel');
+    const aiHasOfficial = aiTop && trOff.byKey[aiTop.key];
+    const hero = `2025년 입장객 1위 ${top.short} ${fmtInt(top.value)}명(AI ${top.aiRank}위)${aiTop && !aiHasOfficial ? ` · AI 1위 ${aiTop.name}는 공식 입장객 통계 미집계` : ''}`;
+    const strip = `공식 기록(주요관광지점 입장객 ${trOff.ds.periodLabel})으로 다시 세우면 — ${moveText(trOff)} · 공식 수치 ${trOff.matched}곳만 있음`;
+    out.official.travel = { heroLine: hero, stripLine: strip, title: `${top.short} ${fmtInt(top.value)}명이 2025년 서울 주요관광지점 입장객 1위` };
+  }
+  out.official.shopping = { heroLine: '', stripLine: SHOPPING_NO_DATA_NOTE, title: SHOPPING_NO_DATA_NOTE, none: true };
   return out;
 }
 
 function renderDiscoveryStrip() {
   const el = $('#discovery');
   if (!el) return;
-  const lines = (state.discoveries && state.discoveries.byCat[state.category]) || [];
+  const cid = state.category;
+  const off = state.officialByCat && state.officialByCat[cid];
+  const odisc = state.discoveries && state.discoveries.official && state.discoveries.official[cid];
+  if (cid !== 'healthcare' && odisc) {
+    const none = !!odisc.none;
+    const src = none
+      ? '출처: GenRank.com · 공개 공식 수치 없음'
+      : `출처: GenRank.com · ${off ? off.ds.publisher : ''}`;
+    el.innerHTML = `<div class="disc-line"><span class="disc-tag">${none ? '안내:' : '발견:'}</span> <span class="disc-text">${esc(odisc.stripLine || '')}</span></div>`
+      + `<div class="disc-src">${esc(src)}</div>`;
+    el.hidden = false;
+    return;
+  }
+  const lines = (state.discoveries && state.discoveries.byCat[cid]) || [];
   if (!lines.length) { el.hidden = true; el.innerHTML = ''; return; }
-  const isHealth = state.category === 'healthcare';
+  const isHealth = cid === 'healthcare';
   const src = isHealth ? '출처: GenRank.com · 건강보험심사평가원' : '출처: GenRank.com';
   /* 한 줄로 정리 — 병원 탭은 교차 데이터 '발견'(1위 vs 4~6위 문장은 상단 콜아웃이 맡고, 여기엔 두 번째 사실),
    * 나머지 탭은 순위 '요약'으로 정직하게 구분한다. */
@@ -1685,15 +1963,25 @@ function renderDiscoveryStrip() {
   el.hidden = false;
 }
 
-/* 상단 좌 타이틀 아래 — 첫 화면에서 1초 안에 보이는 병원 교차 발견 콜아웃 */
+/* 상단 좌 타이틀 아래 — 첫 화면에서 1초 안에 보이는 교차 발견 콜아웃 (병원 + 공식 데이터가 있는 탭) */
 function renderHeroDiscovery() {
   const el = $('#heroDiscovery');
   const tx = $('#heroDiscoveryText');
   if (!el || !tx) return;
-  const d = state.discoveries && state.discoveries.healthcare;
-  if (!d || state.category !== 'healthcare') { el.hidden = true; return; }
-  tx.textContent = d.heroLine;
-  el.title = `AI 추천 4~6위 ${d.r46Names.join('·')} vs 1위 ${d.topShort} — 심평원 공식 전문의 수로 비교`;
+  const cid = state.category;
+  if (cid === 'healthcare') {
+    const d = state.discoveries && state.discoveries.healthcare;
+    if (!d) { el.hidden = true; return; }
+    tx.textContent = d.heroLine;
+    el.title = `AI 추천 4~6위 ${d.r46Names.join('·')} vs 1위 ${d.topShort} — 심평원 공식 전문의 수로 비교`;
+    el.hidden = false;
+    return;
+  }
+  const odisc = state.discoveries && state.discoveries.official && state.discoveries.official[cid];
+  const off = state.officialByCat && state.officialByCat[cid];
+  if (!off || !odisc || odisc.none || !odisc.heroLine) { el.hidden = true; return; }
+  tx.textContent = odisc.heroLine;
+  el.title = odisc.title || odisc.heroLine;
   el.hidden = false;
 }
 
@@ -1723,6 +2011,39 @@ function hiraCompareHtml(item, h, disc) {
     <div class="hc-row ghost"><span class="hc-lab">${esc(topShort)} <em>#1</em></span><div class="hc-track"><div class="hc-bar ref" style="width:100%"></div></div><b class="hc-val">${fmtInt(top)}명</b></div>
     <div class="hc-foot">${ratioTxt === '—' ? '전문의 수가 없습니다' : `<b>${ratioTxt}×</b> 적음 — 1위 ${esc(topShort)} ${fmtInt(top)}명의 ${pctTxt}%`}</div>
   </div>`;
+}
+
+/* 병원 외 탭 상세 카드 — 공식 데이터(주민등록 인구 · 주요관광지점 입장객) 대조 블록 */
+function officialCardHtml(item, catId) {
+  const off = state.officialByCat[catId];
+  if (!off) return '';
+  const ds = off.ds;
+  const o = off.byKey[item.key];
+  if (!o) {
+    return `<div class="d-section"><div class="official">
+      <div class="official-head"><span class="seal">${ICON.check}</span>${esc(ds.source)} · ${esc(ds.periodLabel)}</div>
+      <p class="official-missing">이 항목(${esc(item.name)})은 ${esc(ds.scopeLabel)} 공식 통계(${esc(ds.metric)})에 없어 공식 수치가 없습니다. GenRank AI 추천 순위만 표시합니다.</p>
+      <div class="official-sub">출처: ${esc(ds.publisher)} — ${esc(ds.source)} · <a href="${esc(ds.url)}" target="_blank" rel="noopener">원문 보기</a></div>
+    </div></div>`;
+  }
+  const top = off.rows[0];
+  const pct = off.maxValue ? (o.value / off.maxValue * 100) : 0;
+  const gapTxt = o.gap > 0 ? `▲ ${o.gap}` : (o.gap < 0 ? `▼ ${-o.gap}` : '—');
+  const cls = o.gap > 0 ? 'up' : (o.gap < 0 ? 'down' : 'flat');
+  const extra = (ds.value2Label && typeof o.value2 === 'number') ? ` · ${esc(ds.value2Label)} ${fmtInt(o.value2)}가구` : '';
+  const pctTxt = pct < 10 ? pct.toFixed(1) : String(Math.round(pct));
+  return `<div class="d-section"><div class="official">
+    <div class="official-head"><span class="seal">${ICON.check}</span>${esc(ds.source)} · ${esc(ds.periodLabel)}</div>
+    <div class="official-big"><b>${fmtInt(o.value)}<small>${esc(ds.unit || '')}</small></b><span>${esc(ds.metricShort || ds.metric)}${extra}</span></div>
+    <div class="hira-specrank"><span>공식 기록 순위 · ${esc(ds.metricShort || ds.metric)}</span><b>${o.officialRank}위</b><span class="sr-of">/ ${esc(ds.scopeLabel)}</span><span class="sr-gap ${cls}">${gapTxt}</span><span class="sr-ai">AI 추천 ${item.rank}위</span></div>
+    <div class="hira-cmp">
+      <div class="hc-title"><span>${esc(ds.metricShort || ds.metric)} · 공식 1위 ${esc(top.short)} 대비</span><span class="hc-x">${pctTxt}%</span></div>
+      <div class="hc-row"><span class="hc-lab">${esc(shortMetricName(item.name))} <em>#${item.rank ?? '—'}</em></span><div class="hc-track"><div class="hc-bar" style="width:${Math.max(1.2, pct).toFixed(1)}%"></div></div><b class="hc-val">${fmtInt(o.value)}${esc(ds.unit || '')}</b></div>
+      <div class="hc-row ghost"><span class="hc-lab">${esc(top.short)} <em>#1</em></span><div class="hc-track"><div class="hc-bar ref" style="width:100%"></div></div><b class="hc-val">${fmtInt(top.value)}${esc(ds.unit || '')}</b></div>
+      <div class="hc-foot">${o.officialRank === 1 ? `공식 1위 — AI 추천은 ${item.rank}위 (${gapTxt})` : `공식 ${o.officialRank}위 / ${esc(ds.scopeLabel)} · AI 추천 ${item.rank}위 대비 <b>${gapTxt}</b>`}</div>
+    </div>
+    <div class="official-sub">출처: ${esc(ds.publisher)} — ${esc(ds.source)} (${esc(ds.periodLabel)}) · <a href="${esc(ds.url)}" target="_blank" rel="noopener">원문 보기</a><br>${esc(ds.method || '')}</div>
+  </div></div>`;
 }
 
 const SAVED_STORAGE_KEY = 'aiSeoul3d.saved.v1';
@@ -1840,8 +2161,10 @@ function renderDetail(item) {
     </div>`;
   }
 
-  /* 정보 순서: 순위·점수 → 바로가기 → 최근 8주 순위 추이(스파크라인) → 심평원 공식 데이터(비교 막대) → 같은 구 항목.
+  /* 정보 순서: 순위·점수 → 바로가기 → 최근 8주 순위 추이(스파크라인) → 심평원/공식 데이터(비교 막대) → 같은 구 항목.
    * 1440×900에서 상세 카드를 열면 8주 스파크라인과 비교 막대가 스크롤 없이 함께 보인다. */
+  let officialHtml = '';
+  if (catId !== 'healthcare' && state.officialByCat && state.officialByCat[catId]) officialHtml = officialCardHtml(item, catId);
   html += `<div class="d-section d-spark-sec">
     <h3>최근 8주 순위 추이 <span>위로 갈수록 높은 순위 · 주차 클릭 시 이동</span></h3>
     ${sparklineSvg(item, wi)}
@@ -1850,7 +2173,7 @@ function renderDetail(item) {
       return `<button type="button" class="d-week${i === wi ? ' cur' : ''}" data-wi="${i}"><span>${shortDate(w)}</span><b>${v ? `#${v.rank}` : '—'}</b></button>`;
     }).join('')}</div>
   </div>`;
-  html += hiraHtml;
+  html += hiraHtml + officialHtml;
 
   if (rt) {
     const mates = (rt.itemsByDistrict[item.district] || []).filter((x) => x.key !== item.key && itemAt(x, wi));
@@ -2210,20 +2533,70 @@ function renderComparisonDetail(items, disc) {
   }));
 }
 
+/* 병원 외 탭 — 공식 기록으로 다시 세우기 비교 카드 (주거·문화·관광) */
+function renderOfficialCompareDetail(catId) {
+  const off = state.officialByCat && state.officialByCat[catId];
+  const cat = state.cats && state.cats[catId];
+  if (!off || !cat) return;
+  const ds = off.ds;
+  const odisc = state.discoveries && state.discoveries.official && state.discoveries.official[catId];
+  const rowsHtml = off.rows.map((r) => {
+    const w = Math.max(1.6, off.maxValue ? (r.value / off.maxValue * 100) : 0);
+    const gapTxt = r.gap > 0 ? `▲ ${r.gap}` : (r.gap < 0 ? `▼ ${-r.gap}` : '—');
+    return `<button type="button" class="cmp-row spec-row${r.officialRank === 1 ? ' top' : ''}" data-key="${esc(r.key)}">
+      <span class="cmp-rank">${r.officialRank}</span>
+      <span class="cmp-name">${esc(r.short)}<small>AI 추천 ${r.aiRank ?? '—'}위</small></span>
+      <span class="cmp-barwrap"><span class="cmp-bar" style="width:${w.toFixed(1)}%"></span></span>
+      <span class="cmp-num"><b>${fmtInt(r.value)}</b>${esc(ds.unit || '')}<small>${gapTxt}</small></span>
+    </button>`;
+  }).join('');
+  const missingNote = off.missing ? `<div class="official" style="margin-top:8px"><p class="official-missing">공식 통계(${esc(ds.scopeLabel)})에 없는 나머지 ${off.missing}곳은 공식 수치가 없어 이 순위에서 제외했습니다. GenRank AI 추천 순위만 표시합니다.</p></div>` : '';
+  const body = $('#detailBody');
+  body.innerHTML = `
+    <div class="d-top"><span class="d-chip">${esc(cat.label)} · 공식 대조</span><span class="d-chip kind">GenRank AI 순위 × ${esc(ds.publisher)}</span></div>
+    <h2 class="d-name">공식 기록으로 다시 세우기</h2>
+    <div class="d-district">${esc((odisc && odisc.heroLine) || '')} · ${esc(ds.periodLabel)}</div>
+    <div class="cmp-list">${rowsHtml}</div>
+    ${missingNote}
+    <div class="cmp-legend">순위 = ${esc(ds.metric)} 기준 · ${esc(ds.scopeLabel)} (${esc(ds.periodLabel)}) · ▲/▼ = GenRank AI 추천 순위 대비 상승/하락 계단 · 막대 길이 = 1위 ${esc(off.rows[0].short)} ${fmtInt(off.maxValue)}${esc(ds.unit || '')}(100%) 기준 · 출처: GenRank.com · ${esc(ds.publisher)}</div>
+    <div class="d-links"><a class="primary" href="${esc(ds.url)}" target="_blank" rel="noopener">${esc(ds.publisher)} 원문 보기${ICON.external}</a></div>`;
+  $('#detail').hidden = false;
+  setDetailOpen(true);
+  $('#detail').scrollTop = 0;
+  body.querySelectorAll('.cmp-row').forEach((b) => b.addEventListener('click', () => {
+    const it = catRuntime[catId].itemByKey.get(b.dataset.key);
+    if (it) selectItem(it, { fly: true, source: 'compare' });
+  }));
+}
+
 function openHeroComparison() {
   if (!state.loaded) return;
   stopTour(true);
-  if (state.category !== 'healthcare') setCategory('healthcare', { silent: true });
-  const disc = state.discoveries && state.discoveries.healthcare;
-  const items = comparisonItems();
-  if (!disc || !items.length) return;
+  const cid = state.category;
+  if (cid === 'healthcare') {
+    if (state.category !== 'healthcare') setCategory('healthcare', { silent: true });
+    const disc = state.discoveries && state.discoveries.healthcare;
+    const items = comparisonItems();
+    if (!disc || !items.length) return;
+    state.selectedKey = null;
+    state.selectedDistrictKey = null;
+    history.replaceState(null, '', '#healthcare');
+    renderComparisonDetail(items, disc);
+    setCompareHighlight(items.map((it) => it.key));
+    updateLabelContent();
+    flyToItem(items[0]);
+    return;
+  }
+  const off = state.officialByCat && state.officialByCat[cid];
+  if (!off) return;
   state.selectedKey = null;
   state.selectedDistrictKey = null;
-  history.replaceState(null, '', '#healthcare');
-  renderComparisonDetail(items, disc);
-  setCompareHighlight(items.map((it) => it.key));
+  history.replaceState(null, '', `#${cid}`);
+  renderOfficialCompareDetail(cid);
+  setCompareHighlight(off.rows.map((r) => r.key));
   updateLabelContent();
-  flyToItem(items[0]);
+  const first = catRuntime[cid].itemByKey.get(off.rows[0].key);
+  if (first) flyToItem(first);
 }
 
 /* ================================================================== */
@@ -2366,11 +2739,17 @@ function setCategory(catId, { keepSelection = false, silent = false } = {}) {
     setDetailOpen(false);
     history.replaceState(null, '', `#${catId}`);
   }
+  /* 공식 수치가 없는 탭(쇼핑)으로 오면 AI 추천 높이로 돌아간다 */
+  if (state.heightMode === 'official' && !officialAvailable(catId)) {
+    state.heightMode = 'ai';
+    startMorph(0);
+  }
   rebuildLabels();
   updateAttribution();
   renderDiscoveryStrip();
   renderHeroDiscovery();
   updateLabelContent();
+  updateMorphUI();
   if (!silent) hideSearch();
 }
 
@@ -2382,6 +2761,12 @@ function updateAttribution() {
   const isLatest = wi === state.weeks.length - 1;
   let html = `<b>출처: GenRank.com</b> · 측정 주 ${esc(week)}${isLatest ? '' : ' (히스토리)'} · 전국 기준<span class="sep">·</span><a href="${esc(cat.url)}" target="_blank" rel="noopener">${esc(cat.key)}</a><br>서울 매핑 ${cat.mappedCount}/${cat.rankingCount}곳`;
   if (state.category === 'healthcare') html += `<span class="sep">·</span><b>출처: 건강보험심사평가원</b> (15001698)`;
+  else if (state.officialByCat && state.officialByCat[state.category]) {
+    const ods = state.officialByCat[state.category].ds;
+    html += `<span class="sep">·</span><b>출처: ${esc(ods.publisher)}</b> ${esc(ods.periodLabel)}`;
+  } else if (state.category === 'shopping') {
+    html += `<span class="sep">·</span>공개 공식 수치 없음 — AI 추천 추세만`;
+  }
   html += `<br>AI 추천 순위는 품질·판매 순위가 아닙니다.`;
   if (state.dataSource === 'local-snapshot') {
     const gen = state.data && state.data.generated_at ? String(state.data.generated_at).slice(0, 10) : '';
@@ -2751,19 +3136,32 @@ renderer.domElement.addEventListener('pointerleave', () => { state.hoverDistrict
 /* ================================================================== */
 function buildTabs() {
   const tabs = $('#tabs');
-  /* 첫 자리는 이 앱의 본업인 '병원 · 심평원 대조' 탭, 그 뒤 구분선과 'AI 추세' 라벨 뒤에 나머지 4개 카테고리. */
+  /* 첫 자리는 이 앱의 본업인 '병원 · 심평원 대조' 탭, 이어서 공식 데이터로 대조하는 탭(주거·문화·관광),
+   * 마지막 ‘AI 추세’ 그룹에는 공식 수치가 없는 쇼핑만 둔다. */
   const tabHtml = (cid) => {
     const cat = state.cats[cid];
     const vis = CAT_VISUAL[cid];
     const active = cid === state.category;
     const verify = cid === 'healthcare';
-    const tip = verify ? `병원 · 심평원 공식 데이터 대조 · 서울 매핑 ${cat.mappedCount}/${cat.rankingCount}` : `${cat.label} AI 추세 · 서울 매핑 ${cat.mappedCount}/${cat.rankingCount}`;
-    return `<button type="button" class="tab${verify ? ' tab-verify' : ''}${active ? ' active' : ''}" role="tab" aria-selected="${active}" data-cat="${cid}" style="--tab-color:${vis.color}" title="${esc(tip)}">
-      <span class="dot"></span>${esc(cat.label)}${verify ? '<span class="tab-sub">심평원 대조</span><span class="tab-sub-short">대조</span>' : ''}<span class="cnt">${cat.mappedCount}</span></button>`;
+    const off = state.officialByCat && state.officialByCat[cid];
+    const official = !verify && !!off;
+    const cls = verify ? ' tab-verify' : (official ? ' tab-official' : '');
+    const badge = verify
+      ? '<span class="tab-sub">심평원 대조</span><span class="tab-sub-short">대조</span>'
+      : (official ? '<span class="tab-sub">공식 대조</span>' : '');
+    const tip = verify
+      ? `병원 · 심평원 공식 데이터 대조 · 서울 매핑 ${cat.mappedCount}/${cat.rankingCount}`
+      : (official
+        ? `${cat.label} · ${off.ds.sourceShort || off.ds.metric} 대조 (${off.ds.periodLabel}) · 공식 수치 ${off.matched}곳 · 서울 매핑 ${cat.mappedCount}/${cat.rankingCount}`
+        : `${cat.label} AI 추세 (공개 공식 수치 없음) · 서울 매핑 ${cat.mappedCount}/${cat.rankingCount}`);
+    return `<button type="button" class="tab${cls}${active ? ' active' : ''}" role="tab" aria-selected="${active}" data-cat="${cid}" style="--tab-color:${vis.color}" title="${esc(tip)}">
+      <span class="dot"></span>${esc(cat.label)}${badge}<span class="cnt">${cat.mappedCount}</span></button>`;
   };
+  const officialIds = ['realestate', 'cultural', 'travel'].filter((cid) => cid in state.cats && state.officialByCat && state.officialByCat[cid]);
+  const trendIds = ['realestate', 'cultural', 'travel', 'shopping'].filter((cid) => cid in state.cats && !officialIds.includes(cid));
   tabs.innerHTML = tabHtml('healthcare')
-    + `<span class="tab-sep" aria-hidden="true"></span><span class="tab-group" aria-hidden="true">AI 추세</span>`
-    + ['realestate', 'shopping', 'cultural', 'travel'].map(tabHtml).join('');
+    + (officialIds.length ? `<span class="tab-sep" aria-hidden="true"></span>` + officialIds.map(tabHtml).join('') : '')
+    + (trendIds.length ? `<span class="tab-sep" aria-hidden="true"></span><span class="tab-group" aria-hidden="true">AI 추세</span>` + trendIds.map(tabHtml).join('') : '');
   tabs.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
     stopTour(true);
     if (state.category === b.dataset.cat) return;
@@ -2784,6 +3182,10 @@ function wireUI() {
     flyTo(LANDING.position, LANDING.target, 1.05);
   });
   $('#heroDiscovery')?.addEventListener('click', openHeroComparison);
+  $('#morphSwitch')?.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setHeightMode(b.dataset.mode)));
+  $('#quizBtn')?.addEventListener('click', () => openQuiz());
+  $('#quizClose')?.addEventListener('click', closeQuiz);
+  $('#quizBackdrop')?.addEventListener('click', (e) => { if (e.target === $('#quizBackdrop')) closeQuiz(); });
   $('#tourBtn').addEventListener('click', startTour);
   $('#tourStop').addEventListener('click', () => stopTour());
   $('#drawerBtn').addEventListener('click', () => setDrawer(!$('#drawer').classList.contains('open')));
@@ -2811,7 +3213,11 @@ function wireUI() {
     if (!e.target.closest('#drawer') && !e.target.closest('#drawerBtn')) setDrawer(false);
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { setDrawer(false); hideSearch(); if (state.tour) stopTour(); }
+    if (e.key === 'Escape') {
+      if (state.quiz) { closeQuiz(); return; }
+      setDrawer(false); hideSearch(); if (state.tour) stopTour();
+    }
+    if (state.quiz) return;
     if (e.target.tagName === 'INPUT') return;
     if (e.key === ' ') { e.preventDefault(); if (state.playing) stopPlay(); else startPlay(); }
   });
@@ -2829,6 +3235,293 @@ function onResize() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
   renderer.setSize(w, h);
   for (const d of districts) d.edgeMat.resolution.set(w, h);
+}
+
+/* ================================================================== */
+/* 20. 블라인드 퀴즈 — 실제 공식 데이터 3문제 (정답 전 수치 비공개)     */
+/* ================================================================== */
+/* 문제 풀 — 항목은 데이터 키만 적고, 실제 수치와 정답 방향은 실측 JSON에서 계산한다 */
+const QUIZ_POOL = [
+  { id: 'h-guro-hangang', cat: 'healthcare', a: 'hosp-9a0bad58', b: 'hosp-05f03c14', prompt: '어느 병원의 전문의가 더 많을까?', metric: '전문의 수' },
+  { id: 'h-severance-daehang', cat: 'healthcare', a: 'hosp-7b7847f7', b: 'hosp-1b4dfe3e', prompt: '어느 병원의 전문의가 더 많을까?', metric: '전문의 수' },
+  { id: 'h-cmc-rehab', cat: 'healthcare', a: 'hosp-d7ddef39', b: 'hosp-309cc2bd', prompt: '어느 병원의 전문의가 더 많을까?', metric: '전문의 수' },
+  { id: 'h-asan-samsung', cat: 'healthcare', a: 'hosp-97b295eb', b: 'hosp-838258fd', prompt: '어느 병원의 전문의가 더 많을까?', metric: '전문의 수' },
+  { id: 'h-bestian-snuh', cat: 'healthcare', a: 'hosp-c7740917', b: 'hosp-ac85ca45', prompt: '어느 병원의 전문의가 더 많을까?', metric: '전문의 수' },
+  { id: 'c-nmk-gyeongbok', cat: 'cultural', a: 'national-museum-of-korea', b: 'gyeongbokgung', prompt: '2025년 한 해 입장객이 더 많은 곳은?', metric: '연간 입장객' },
+  { id: 'c-sema-changdeok', cat: 'cultural', a: 'sema-main', b: 'changdeokgung', prompt: '2025년 한 해 입장객이 더 많은 곳은?', metric: '연간 입장객' },
+  { id: 't-lotte-seoulsky', cat: 'travel', a: 'lotte-world-adventure', b: 'seoul-sky', prompt: '2025년 한 해 입장객이 더 많은 곳은?', metric: '연간 입장객' },
+  { id: 'r-gwanak-gangnam', cat: 'realestate', a: 'gwanak-gu', b: 'gangnam-gu', prompt: '주민등록 인구가 더 많은 자치구는?', metric: '주민등록 인구' },
+  { id: 'r-nowon-songpa', cat: 'realestate', a: 'nowon-gu', b: 'songpa-gu', prompt: '주민등록 인구가 더 많은 자치구는?', metric: '주민등록 인구' },
+];
+
+function shuffleArr(arr, rng) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+function quizLookup(catId, key) {
+  const cat = state.cats && state.cats[catId];
+  const rt = catRuntime[catId];
+  const item = rt && rt.itemByKey.get(key);
+  if (!cat || !item) return null;
+  if (catId === 'healthcare') {
+    const h = item.hira;
+    if (!h || typeof h.specialists !== 'number') return null;
+    return { key, name: item.name, short: shortHospName(item.name), aiRank: item.rank, value: h.specialists, unit: '명', catLabel: cat.label, catId, source: '건강보험심사평가원 병원정보서비스(15001698)' };
+  }
+  const off = state.officialByCat && state.officialByCat[catId];
+  const o = off && off.byKey[key];
+  if (!o) return null;
+  return { key, name: item.name, short: shortMetricName(item.name), aiRank: item.rank, value: o.value, unit: off.ds.unit || '', catLabel: cat.label, catId, source: `${off.ds.source} (${off.ds.periodLabel})` };
+}
+
+function buildQuizQuestions(seed) {
+  const rng = (typeof seed === 'number') ? mulberry32(seed) : Math.random;
+  const pool = [];
+  for (const spec of QUIZ_POOL) {
+    const A = quizLookup(spec.cat, spec.a), B = quizLookup(spec.cat, spec.b);
+    if (!A || !B || A.value === B.value) continue;
+    const options = rng() < 0.5 ? [A, B] : [B, A];
+    const answerIdx = options[0].value > options[1].value ? 0 : 1;
+    pool.push({ id: spec.id, cat: spec.cat, catLabel: A.catLabel, prompt: spec.prompt, metric: spec.metric, unit: A.unit, source: A.source, options, answerIdx });
+  }
+  /* 병원 1문제 + 병원 외 1문제 이상 + 나머지 1문제 — 세트가 항상 섞이도록 */
+  const shuffled = shuffleArr(pool, rng);
+  const nonHos = shuffled.filter((q) => q.cat !== 'healthcare');
+  const hos = shuffled.filter((q) => q.cat === 'healthcare');
+  const picked = [];
+  if (hos.length) picked.push(hos.pop());
+  if (nonHos.length) picked.push(nonHos.pop());
+  const rest = shuffleArr([...hos, ...nonHos], rng);
+  while (picked.length < 3 && rest.length) picked.push(rest.pop());
+  return shuffleArr(picked, rng);
+}
+
+function openQuiz(opts = {}) {
+  if (!state.loaded) return;
+  stopTour(true);
+  const seed = typeof opts === 'number' ? opts : (typeof opts.seed === 'number' ? opts.seed : undefined);
+  const questions = buildQuizQuestions(seed);
+  if (questions.length < 3) { showToast('퀴즈에 쓸 공식 데이터가 부족합니다'); return; }
+  state.quiz = { questions, index: 0, answers: [], finished: false, selected: null };
+  const bd = $('#quizBackdrop');
+  if (bd) bd.hidden = false;
+  document.body.classList.add('quiz-open');
+  renderQuiz();
+  const m = $('#quizModal');
+  if (m) setTimeout(() => { try { m.focus({ preventScroll: true }); } catch (_) { /* noop */ } }, 30);
+}
+
+function closeQuiz() {
+  const bd = $('#quizBackdrop');
+  if (bd) bd.hidden = true;
+  document.body.classList.remove('quiz-open');
+  state.quiz = null;
+}
+
+function answerQuiz(idx) {
+  const q = state.quiz;
+  if (!q || q.finished || q.selected != null) return;
+  q.selected = idx;
+  q.answers.push({ qid: q.questions[q.index].id, correct: idx === q.questions[q.index].answerIdx, chosen: idx });
+  renderQuiz();
+}
+
+function advanceQuiz() {
+  const q = state.quiz;
+  if (!q) return;
+  if (q.index >= q.questions.length - 1) { q.finished = true; q.selected = null; renderQuiz(); return; }
+  q.index += 1;
+  q.selected = null;
+  renderQuiz();
+}
+
+function quizRevealHow(cur) {
+  const a = cur.options[cur.answerIdx], b = cur.options[1 - cur.answerIdx];
+  const ratio = b.value ? a.value / b.value : 0;
+  return ratio >= 2 ? `${ratio.toFixed(1)}배 차이` : `${fmtInt(a.value - b.value)}${cur.unit} 차이`;
+}
+
+function renderQuiz() {
+  const q = state.quiz;
+  const body = $('#quizBody');
+  if (!q || !body) return;
+  if (q.finished) { body.innerHTML = quizResultHtml(); bindQuizResult(); return; }
+  const cur = q.questions[q.index];
+  const chosen = q.selected;
+  const progress = q.questions.map((qq, i) => {
+    const ans = q.answers[i];
+    const cls = ans ? (ans.correct ? 'ok' : 'no') : (i === q.index ? 'on' : '');
+    return `<span class="${cls}"></span>`;
+  }).join('');
+  const options = cur.options.map((opt, i) => {
+    const letter = i === 0 ? 'A' : 'B';
+    let cls = 'quiz-opt';
+    if (chosen != null) {
+      if (i === cur.answerIdx) cls += ' correct';
+      else if (i === chosen) cls += ' wrong';
+    }
+    return `<button type="button" class="${cls}" data-idx="${i}"${chosen != null ? ' disabled' : ''}>
+      <span class="q-letter">${letter}</span>
+      <span><span class="q-name">${esc(opt.name)}</span><span class="q-meta">AI 추천 ${opt.aiRank}위 · ${esc(opt.catLabel)}</span></span>
+    </button>`;
+  }).join('');
+  let reveal = '';
+  if (chosen != null) {
+    const ok = chosen === cur.answerIdx;
+    const a = cur.options[cur.answerIdx], b = cur.options[1 - cur.answerIdx];
+    const letterA = cur.answerIdx === 0 ? 'A' : 'B';
+    reveal = `<div class="quiz-reveal${ok ? '' : ' bad'}" role="status">
+      <div class="quiz-verdict">${ok ? '정답' : `아쉬움 — 정답은 ${letterA}`}</div>
+      <p class="quiz-fact"><b>${esc(a.short)} ${fmtInt(a.value)}${cur.unit}</b> vs ${esc(b.short)} ${fmtInt(b.value)}${cur.unit} — ${quizRevealHow(cur)}</p>
+      <p class="quiz-note">GenRank AI 추천: ${esc(cur.options[0].short)} ${cur.options[0].aiRank}위 · ${esc(cur.options[1].short)} ${cur.options[1].aiRank}위 · 출처: ${esc(cur.source)}</p>
+      <button type="button" class="quiz-next" id="quizNextBtn">${q.index >= q.questions.length - 1 ? '결과 보기' : '다음 문제'}</button>
+    </div>`;
+  }
+  body.innerHTML = `
+    <div class="quiz-kicker">블라인드 퀴즈 · Q${q.index + 1} / ${q.questions.length}</div>
+    <div class="quiz-progress" aria-hidden="true">${progress}</div>
+    <h2 class="quiz-title" id="quizTitle">${esc(cur.prompt)}</h2>
+    <p class="quiz-sub">AI 추천 순위만 보고 고르세요. 실제 공식 수치는 답한 뒤에 공개됩니다.</p>
+    <div class="quiz-options">${options}</div>
+    ${reveal}`;
+  body.querySelectorAll('.quiz-opt').forEach((b) => b.addEventListener('click', () => answerQuiz(+b.dataset.idx)));
+  const next = body.querySelector('#quizNextBtn');
+  if (next) next.addEventListener('click', advanceQuiz);
+}
+
+function quizResultHtml() {
+  const q = state.quiz;
+  const n = q.answers.filter((a) => a.correct).length;
+  const rows = q.questions.map((qq, i) => {
+    const ans = q.answers[i];
+    const a = qq.options[qq.answerIdx], b = qq.options[1 - qq.answerIdx];
+    return `<div class="quiz-result-row ${ans && ans.correct ? 'ok' : 'no'}">
+      <span class="qr-mark">${ans && ans.correct ? '적중' : '빗나감'}</span>
+      <span class="qr-text">${esc(a.short)} ${fmtInt(a.value)}${qq.unit} <span style="color:var(--ink-soft)">vs</span> ${esc(b.short)} ${fmtInt(b.value)}${qq.unit}</span>
+    </div>`;
+  }).join('');
+  const total = q.questions.length;
+  const take = n === total ? '세 문제 모두 적중 — AI 추천 순위와 실제 공식 수치의 간극을 정확히 짚었습니다.'
+    : (n === total - 1 ? '두 문제 적중 — AI 추천 순위가 실제 공식 수치와 어긋나는 지점이 있었습니다.'
+      : 'AI 추천 상위권이 공식 수치와 크게 다른 경우가 많았습니다 — 지도에서 직접 확인해 보세요.');
+  return `<div class="quiz-kicker">블라인드 퀴즈 결과</div>
+    <div class="quiz-progress" aria-hidden="true">${q.answers.map((a) => `<span class="${a.correct ? 'ok' : 'no'}"></span>`).join('')}</div>
+    <h2 class="quiz-title" id="quizTitle">${n} / ${total} 적중</h2>
+    <div class="quiz-result-score">${n}<small>/ ${total}</small></div>
+    <p class="quiz-sub">${take}</p>
+    <div class="quiz-result-list">${rows}</div>
+    <div class="quiz-actions">
+      <button type="button" class="primary" data-quiz="fly">지도에서 확인</button>
+      <button type="button" data-quiz="again">다시 도전</button>
+      <button type="button" class="wide" data-quiz="card">퀴즈 결과 공유 카드 저장</button>
+    </div>`;
+}
+
+function bindQuizResult() {
+  const body = $('#quizBody');
+  if (!body) return;
+  body.querySelectorAll('[data-quiz]').forEach((b) => b.addEventListener('click', () => {
+    const act = b.dataset.quiz;
+    if (act === 'again') { openQuiz(); return; }
+    if (act === 'card') { downloadQuizCard(); return; }
+    if (act === 'fly') {
+      const q = state.quiz;
+      if (!q) return;
+      const first = q.questions[0];
+      const win = first.options[first.answerIdx];
+      closeQuiz();
+      const item = catRuntime[win.catId].itemByKey.get(win.key);
+      if (item) selectItem(item, { fly: true, source: 'quiz' });
+    }
+  }));
+}
+
+/* 퀴즈 결과 공유 카드 — 1080×1080 PNG (서버 비용 없이 클라이언트 생성) */
+function drawQuizCardCanvas() {
+  const q = state.quiz;
+  const W = 1080, H = 1080, P = 72;
+  const total = q ? q.questions.length : 3;
+  const n = q ? q.answers.filter((a) => a.correct).length : 0;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#0c1024'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#5ce3b6'; c.fillRect(0, 0, W, 10);
+
+  c.textBaseline = 'middle'; c.textAlign = 'left';
+  c.font = '800 26px ' + SHARE_FONT;
+  const eyebrow = 'AI 추천 팩트체크 × 블라인드 퀴즈';
+  const ew = c.measureText(eyebrow).width + 36;
+  c.fillStyle = '#ffb469'; _cardRoundRect(c, P, 58, ew, 46, 23); c.fill();
+  c.fillStyle = '#2a1307'; c.fillText(eyebrow, P + 18, 82);
+  c.fillStyle = 'rgba(253,244,233,.78)'; c.font = '800 28px ' + SHARE_FONT; c.textAlign = 'right';
+  c.fillText('AI가 그린 서울', W - P, 82);
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+
+  let y = 196;
+  c.fillStyle = '#5ce3b6'; c.font = '800 30px ' + SHARE_FONT;
+  c.fillText('블라인드 퀴즈 결과', P, y);
+  y += 24;
+  c.fillStyle = '#fdf4e9'; c.font = `850 150px ${SHARE_FONT}`;
+  const scoreTxt = `${n} / ${total}`;
+  c.fillText(scoreTxt, P - 4, y + 140);
+  const sw = c.measureText(scoreTxt).width;
+  c.fillStyle = '#ffb469'; c.font = `800 54px ${SHARE_FONT}`;
+  c.fillText('적중', P + sw + 8, y + 138);
+  y += 190;
+
+  const list = q ? q.questions.map((qq, i) => ({ qq, ans: q.answers[i] })) : [];
+  for (let i = 0; i < list.length; i++) {
+    const { qq, ans } = list[i];
+    const a = qq.options[qq.answerIdx], b = qq.options[1 - qq.answerIdx];
+    const ok = !!(ans && ans.correct);
+    _cardRoundRect(c, P, y, W - P * 2, 148, 20);
+    c.fillStyle = 'rgba(255,255,255,.06)'; c.fill();
+    c.strokeStyle = ok ? 'rgba(92,227,182,.55)' : 'rgba(255,141,158,.5)'; c.lineWidth = 2; c.stroke();
+    c.font = '700 22px ' + SHARE_FONT; c.fillStyle = 'rgba(253,240,226,.62)';
+    c.fillText(`Q${i + 1}. ${qq.prompt}`, P + 22, y + 40);
+    c.textAlign = 'right'; c.font = '850 22px ' + SHARE_FONT;
+    c.fillStyle = ok ? '#5ce3b6' : '#ff8d9e';
+    c.fillText(ok ? '적중' : '빗나감', W - P - 22, y + 40);
+    c.textAlign = 'left';
+    c.font = `800 34px ${SHARE_FONT}`; c.fillStyle = '#fdf4e9';
+    const fact = `${a.short} ${fmtInt(a.value)}${qq.unit} vs ${b.short} ${fmtInt(b.value)}${qq.unit}`;
+    let lines = _cardWrap(c, fact, W - P * 2 - 44);
+    if (lines.length > 2) lines = [lines[0], lines.slice(1).join(' ')];
+    let ty = y + 88;
+    for (const ln of lines.slice(0, 2)) { c.fillText(ln, P + 22, ty); ty += 40; }
+    c.font = '650 19px ' + SHARE_FONT; c.fillStyle = 'rgba(253,240,226,.55)';
+    c.fillText(`AI 추천 ${qq.options[0].short} ${qq.options[0].aiRank}위 · ${qq.options[1].short} ${qq.options[1].aiRank}위 · ${qq.source}`, P + 22, y + 132);
+    y += 160;
+  }
+
+  c.fillStyle = 'rgba(255,255,255,.16)'; c.fillRect(P, 986, W - P * 2, 2);
+  c.font = '800 19px ' + SHARE_FONT; c.fillStyle = '#fdf4e9'; c.textAlign = 'left';
+  c.fillText('출처: GenRank.com · 건강보험심사평가원 · 행정안전부 · 문화체육관광부', P, 1030);
+  c.textAlign = 'right'; c.font = '800 22px ' + SHARE_FONT; c.fillStyle = '#ffb469'; c.fillText('ctrl-j.xyz/tools/ai-seoul-3d', W - P, 1030);
+  c.textAlign = 'left'; c.font = '600 19px ' + SHARE_FONT; c.fillStyle = 'rgba(253,240,226,.55)';
+  c.fillText('실제 공식 수치로 만든 블라인드 퀴즈 — AI 추천 순위는 품질·판매 순위가 아닙니다.', P, 1066);
+  return canvas;
+}
+
+async function downloadQuizCard() {
+  try {
+    if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (_) { /* 폰트 로딩 실패해도 시스템 폰트로 계속 */ } }
+    const canvas = drawQuizCardCanvas();
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+    if (!blob) throw new Error('toBlob failed');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const n = state.quiz ? state.quiz.answers.filter((x) => x.correct).length : 0;
+    a.href = url; a.download = `ai-seoul-3d-quiz-${n}of3.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast('퀴즈 결과 카드 PNG를 저장했습니다 — X·인스타그램·블로그에 붙여 보세요');
+  } catch (e) {
+    showToast('퀴즈 카드를 만들지 못했습니다. 잠시 후 다시 시도해 주세요');
+  }
 }
 
 /* ================================================================== */
@@ -2918,10 +3611,11 @@ async function boot() {
   buildTogglesUI();
   wireUI();
   try {
-    const [districtsRes, riverRes, loaded] = await Promise.all([
+    const [districtsRes, riverRes, loaded, officialExtra] = await Promise.all([
       fetch('./data/seoul_districts.geojson', { cache: 'no-cache' }),
       fetch('./data/hanriver.json', { cache: 'no-cache' }),
       loadStaticData(),
+      fetch('./data/seoul_official_extra.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]);
     const genrank = loaded.genrank;
     const hira = loaded.hira;
@@ -2930,11 +3624,13 @@ async function boot() {
 
     const bootHash = location.hash;
     state.data = genrank;
+    state.official = officialExtra || null;
     state.cats = genrank.categories;
     state.weeks = genrank.categories[state.category].weeks;
     state.weekIndex = state.weeks.length - 1;
     state.dataSource = loaded.source;
     state.fallbackReason = loaded.fallbackReason || null;
+    state.officialByCat = buildOfficialRuntime();
     state.discoveries = computeDiscoveries(genrank);
     for (const cid of CAT_ORDER) for (const it of state.cats[cid].items) it._catId = cid;
 
@@ -2963,12 +3659,15 @@ async function boot() {
     if (bootHash && bootHash !== '#' + state.category) applyHash(bootHash);
 
     const snap = (n = 160) => { for (let i = 0; i < n; i++) { lerpTheme(0.1); applyThemeAndFx(0.1); updateDistricts(0.1); updateBeacons(0.1); updateLabels(); updateDistrictLabels(); } };
-    window.__seoul = { state, camera, controls, catRuntime, districts, districtByName, guLabels, themeCur, themeTarget, fx, CAT_VISUAL, snap, flyTo, flyToItem, flyToFramed, solveFramedView, selectItem, selectDistrict, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, shareUrl, toggleSaved, renderDiscoveryStrip, renderHeroDiscovery, renderDetail, openHeroComparison, setCompareHighlight, drawShareCardCanvas, downloadShareCard, updateDistrictLabels, updateLabels, isFlying: () => !!camTween, getNavMode: () => navMode, applyNavMode, SEOUL_BOUNDS, SAVED: () => SAVED, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE };
+    window.__seoul = { state, camera, controls, catRuntime, districts, districtByName, guLabels, themeCur, themeTarget, fx, CAT_VISUAL, snap, flyTo, flyToItem, flyToFramed, solveFramedView, selectItem, selectDistrict, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, shareUrl, toggleSaved, renderDiscoveryStrip, renderHeroDiscovery, renderDetail, openHeroComparison, setCompareHighlight, drawShareCardCanvas, downloadShareCard, updateDistrictLabels, updateLabels, isFlying: () => !!camTween, getNavMode: () => navMode, applyNavMode, SEOUL_BOUNDS, SAVED: () => SAVED, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE,
+      buildOfficialRuntime, officialAvailable, officialBannerHtml, updateMorphUI, setHeightMode, morphBlend, morphRunning, renderOfficialCompareDetail, officialCardHtml,
+      openQuiz, closeQuiz, answerQuiz, advanceQuiz, buildQuizQuestions, drawQuizCardCanvas, downloadQuizCard, getQuiz: () => state.quiz };
     console.info('[AI가 그린 서울] ready', {
       dataSource: loaded.source,
       weeks: state.weeks.length,
       mapped: Object.fromEntries(CAT_ORDER.map((c) => [c, state.cats[c].mappedCount])),
       hiraHospitals: hira?.hospitals?.length ?? 0,
+      officialExtra: Object.fromEntries(CAT_ORDER.filter((c) => state.officialByCat[c]).map((c) => [c, state.officialByCat[c].matched])),
       buildings: districts.reduce((s, d) => s + (d.buildingCount || 0), 0),
     });
   } catch (err) {

@@ -65,6 +65,7 @@
     </div>
     <button type="button" class="ghost-btn" id="resetViewBtn" title="서울 전체 보기 — 처음 시점으로" aria-label="서울 전체 보기"><svg class="ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>전체</button>
   </div>
+  <button type="button" class="ghost-btn quiz-btn" id="quizBtn" title="블라인드 퀴즈 — 실제 공식 데이터로 3문제"><span class="lbl-long"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.2 9a2.8 2.8 0 115.1 1.6c-.9 1-2.3 1.5-2.3 3.1"/><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none"/></svg>블라인드 퀴즈</span><span class="lbl-short"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.2 9a2.8 2.8 0 115.1 1.6c-.9 1-2.3 1.5-2.3 3.1"/><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none"/></svg>퀴즈</span></button>
   <button type="button" class="ghost-btn" id="tourBtn"><span class="lbl-long"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg>시연 투어</span><span class="lbl-short"><svg class="ic" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg></span></button>
   <button type="button" class="ghost-btn" id="drawerBtn" aria-expanded="false" aria-label="그래픽 · 데이터"><span class="lbl-long">그래픽 · 데이터</span><span class="lbl-short"><svg class="ic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5" cy="7" r="2.2"/><circle cx="8.5" cy="17" r="2.2"/></svg></span></button>
 </div>
@@ -74,6 +75,16 @@
 
 <!-- 하단 중앙: 단일 플로팅 독 -->
 <div class="dock-wrap">
+  <!-- 3D 높이 기준 — AI 추천 ↔ 실제 공식 (데스크톱: 상단 중앙 고정 · 모바일: 독 위 인라인) -->
+  <div class="morph-bar" id="morphBar" role="group" aria-label="3D 높이 기준">
+    <span class="morph-lab">높이 기준</span>
+    <div class="morph-seg" id="morphSwitch" role="group" aria-label="AI 추천 · 실제 공식 전환">
+      <button type="button" data-mode="ai" class="active" aria-pressed="true">AI 추천</button>
+      <button type="button" data-mode="official" aria-pressed="false">실제 공식</button>
+    </div>
+    <span class="morph-src" id="morphSrc"></span>
+  </div>
+  <div class="morph-banner" id="morphBanner" role="status" aria-live="polite" hidden></div>
   <div class="discovery" id="discovery" aria-live="polite" hidden></div>
   <div class="search-pop" id="searchPop" hidden>
     <input type="search" id="searchInput" placeholder="내 동네 찾기 — 관악구 · 경복궁 · 서울아산병원" autocomplete="off" aria-label="내 동네 찾기 검색">
@@ -117,6 +128,13 @@
   <div class="toggles" id="toggles"></div>
   <p class="drawer-foot">표현 레이어를 모두 꺼도 순위·좌표·출처는 그대로입니다. <b>AI 순위 높이</b>만 데이터로 도시 높이를 정합니다. AI 추천 순위는 품질·판매 순위가 아닙니다.</p>
 </aside>
+
+<div class="quiz-backdrop" id="quizBackdrop" hidden>
+  <section class="quiz-modal glass" id="quizModal" role="dialog" aria-modal="true" aria-labelledby="quizTitle" tabindex="-1">
+    <button type="button" class="quiz-close" id="quizClose" aria-label="닫기"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div id="quizBody"></div>
+  </section>
+</div>
 
 <div class="tour-banner" id="tourBanner" hidden>
   <span class="tour-dot"></span>

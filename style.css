@@ -138,8 +138,8 @@ a { color: inherit; }
 .attribution .sep { margin: 0 4px; opacity: .55; }
 
 /* ---------- 플로팅 독 (하단 중앙) ---------- */
-.dock-wrap { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 32;
-  display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: calc(100vw - 20px); }
+.dock-wrap { position: fixed; left: 0; right: 0; margin: 0 auto; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 32;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: calc(100vw - 20px); width: max-content; }
 .dock { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 7px; border-radius: 999px;
   background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow);
   -webkit-backdrop-filter: blur(14px) saturate(130%); backdrop-filter: blur(14px) saturate(130%); max-width: 100%; }
@@ -390,7 +390,7 @@ body[data-theme="day"] .hira-head { color: #067a58; }
 .drawer-foot { font-size: 10px; color: var(--ink-soft); line-height: 1.55; margin: 9px 2px 0; }
 
 /* ---------- 투어 · 힌트 · 토스트 · 로딩 ---------- */
-.tour-banner { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 38; display: flex; align-items: center; gap: 8px;
+.tour-banner { position: fixed; top: 102px; left: 50%; transform: translateX(-50%); z-index: 38; display: flex; align-items: center; gap: 8px;
   padding: 6px 8px 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 750; color: var(--ink);
   background: var(--glass-strong); border: 1px solid var(--line); box-shadow: var(--shadow);
   -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
@@ -518,3 +518,121 @@ body[data-theme="day"] .hira-head { color: #067a58; }
 .hira-specrank .sr-ai { margin-left: auto; font-size: 10px; color: var(--ink-soft); }
 .spec-section { margin-top: 14px; }
 .spec-row .cmp-name small { color: var(--ink-soft); }
+
+/* ---------- 높이 기준 스위치: AI 추천 ↔ 실제 공식 ---------- */
+.morph-bar { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 33;
+  display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; border-radius: 999px;
+  background: var(--glass-strong); border: 1px solid var(--line); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.morph-lab { font-size: 9.5px; font-weight: 850; letter-spacing: 0.08em; color: var(--ink-faint); white-space: nowrap; }
+.morph-seg { display: flex; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); border: 1px solid var(--line); }
+.morph-seg button { border: 0; background: transparent; padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 800;
+  letter-spacing: -0.015em; color: var(--ink-soft); cursor: pointer; white-space: nowrap; transition: background .2s, color .2s, box-shadow .2s; }
+.morph-seg button:hover:not(:disabled) { color: var(--ink); }
+.morph-seg button.active { background: var(--accent); color: var(--accent-ink); box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 36%, transparent); }
+.morph-seg button[data-mode="official"].active { background: #5ce3b6; color: #05251b; box-shadow: 0 4px 14px color-mix(in srgb, #5ce3b6 40%, transparent); }
+.morph-seg button:disabled { opacity: .38; cursor: not-allowed; }
+.morph-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.morph-src { font-size: 10.5px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; padding-right: 5px; max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
+.morph-banner { position: fixed; left: 50%; top: 60px; transform: translateX(-50%); z-index: 33;
+  max-width: min(780px, calc(100vw - 24px)); padding: 6px 14px; border-radius: 999px;
+  font-size: 11px; font-weight: 750; line-height: 1.45; text-align: center; word-break: keep-all;
+  color: var(--ink); background: var(--glass-strong); border: 1px solid color-mix(in srgb, #5ce3b6 46%, var(--line)); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.morph-banner b { color: #5ce3b6; font-weight: 850; }
+body[data-theme="day"] .morph-banner b { color: #067a58; }
+.morph-banner .up { color: var(--up); font-weight: 850; }
+.morph-banner .down { color: var(--down); font-weight: 850; }
+
+/* 핀 라벨 — 실제 공식 모드 (공식 순위 + ▲/▼ 계단) */
+#labels.off-mode .pin-rank { color: #5ce3b6; }
+#labels.off-mode .pin.top1 .pin-rank { color: #ffd873; }
+#labels.off-mode .pin-name { font-weight: 700; }
+.pin-delta.missing { color: var(--ink-faint); font-weight: 750; }
+
+/* 탭 — 공식 대조 배지 */
+.tab-official { font-weight: 800; }
+.tab-official .tab-sub { background: color-mix(in srgb, #5ce3b6 18%, transparent); color: #5ce3b6; }
+body[data-theme="day"] .tab-official .tab-sub { color: #067a58; }
+.tab-official.active .tab-sub { background: color-mix(in srgb, var(--accent-ink) 16%, transparent); color: var(--accent-ink); }
+
+/* ---------- 블라인드 퀴즈 모달 ---------- */
+.quiz-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 14px;
+  background: rgba(4, 6, 18, 0.62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.quiz-modal { position: relative; width: min(460px, calc(100vw - 24px)); max-height: min(88vh, 740px); overflow-y: auto;
+  border-radius: 22px; padding: 22px 20px 18px; background: var(--glass-strong); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.quiz-close { position: absolute; right: 12px; top: 12px; border: 0; background: var(--chip); width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--ink); z-index: 2; }
+.quiz-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 850; letter-spacing: 0.1em; color: var(--accent); }
+.quiz-progress { display: flex; gap: 4px; margin: 10px 0 14px; }
+.quiz-progress span { flex: 1; height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.quiz-progress span.on { background: var(--accent); }
+.quiz-progress span.ok { background: #5ce3b6; }
+.quiz-progress span.no { background: var(--down); }
+.quiz-title { margin: 0 0 4px; font-size: 20px; font-weight: 850; letter-spacing: -0.04em; line-height: 1.25; word-break: keep-all; }
+.quiz-sub { margin: 0 0 14px; font-size: 11.5px; color: var(--ink-soft); line-height: 1.5; word-break: keep-all; }
+.quiz-options { display: grid; gap: 8px; }
+.quiz-opt { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 13px 14px; border-radius: 14px;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); cursor: pointer;
+  transition: border-color .15s, background .15s, transform .15s; }
+.quiz-opt:hover:not(:disabled) { border-color: var(--accent); background: var(--chip); transform: translateY(-1px); }
+.quiz-opt .q-letter { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 850; }
+.quiz-opt .q-name { font-size: 14px; font-weight: 850; letter-spacing: -0.02em; }
+.quiz-opt .q-meta { display: block; font-size: 10.5px; font-weight: 650; color: var(--ink-soft); margin-top: 2px; }
+.quiz-opt.correct { border-color: #5ce3b6; background: color-mix(in srgb, #5ce3b6 14%, transparent); }
+.quiz-opt.correct .q-letter { background: #5ce3b6; color: #05251b; }
+.quiz-opt.wrong { border-color: var(--down); background: color-mix(in srgb, var(--down) 12%, transparent); }
+.quiz-opt.wrong .q-letter { background: var(--down); color: #fff; }
+.quiz-opt:disabled { cursor: default; }
+.quiz-reveal { margin-top: 14px; padding: 12px 13px; border-radius: 14px; border: 1px solid color-mix(in srgb, #5ce3b6 42%, var(--line)); background: color-mix(in srgb, #5ce3b6 8%, transparent); }
+.quiz-reveal.bad { border-color: color-mix(in srgb, var(--down) 45%, var(--line)); background: color-mix(in srgb, var(--down) 8%, transparent); }
+.quiz-verdict { font-size: 11px; font-weight: 850; letter-spacing: 0.06em; color: #5ce3b6; }
+body[data-theme="day"] .quiz-verdict { color: #067a58; }
+.quiz-reveal.bad .quiz-verdict { color: var(--down); }
+.quiz-fact { margin: 5px 0 0; font-size: 13px; font-weight: 750; line-height: 1.5; word-break: keep-all; }
+.quiz-fact b { font-weight: 850; color: var(--accent); }
+.quiz-note { margin: 6px 0 0; font-size: 10.5px; color: var(--ink-soft); line-height: 1.5; word-break: keep-all; }
+.quiz-next { margin-top: 12px; width: 100%; border: 0; border-radius: 12px; padding: 11px 12px; background: var(--accent); color: var(--accent-ink); font-size: 13px; font-weight: 850; cursor: pointer; }
+.quiz-result-score { font-size: 46px; font-weight: 850; letter-spacing: -0.05em; line-height: 1; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
+.quiz-result-score small { font-size: 16px; font-weight: 750; color: var(--ink-soft); margin-left: 4px; }
+.quiz-result-list { display: grid; gap: 6px; margin: 10px 0 6px; }
+.quiz-result-row { display: flex; align-items: baseline; gap: 6px; font-size: 11.5px; line-height: 1.45; padding: 7px 9px; border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid var(--line); word-break: keep-all; }
+.quiz-result-row .qr-mark { flex: 0 0 auto; font-size: 10px; font-weight: 850; width: 34px; }
+.quiz-result-row.ok .qr-mark { color: #5ce3b6; }
+.quiz-result-row.no .qr-mark { color: var(--down); }
+.quiz-result-row .qr-text { flex: 1; }
+.quiz-result-row .qr-text b { font-weight: 850; }
+.quiz-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 12px; }
+.quiz-actions button { border: 1px solid var(--line); background: var(--chip); color: var(--ink); border-radius: 11px; padding: 10px 8px; font-size: 12px; font-weight: 800; cursor: pointer; }
+.quiz-actions button:hover { border-color: var(--accent); }
+.quiz-actions button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.quiz-actions button.wide { grid-column: 1 / -1; }
+
+/* ---------- 공식 데이터 카드 (주거·문화·관광) ---------- */
+.official { border-radius: 14px; padding: 9px 11px; border: 1px solid color-mix(in srgb, #5ce3b6 40%, var(--line));
+  background: linear-gradient(180deg, color-mix(in srgb, #5ce3b6 7%, transparent), transparent); }
+.official-head { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 800; color: #5ce3b6; margin-bottom: 6px; line-height: 1.35; }
+body[data-theme="day"] .official-head { color: #067a58; }
+.official-head .seal { flex: 0 0 auto; width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center; background: #1eaa80; color: #fff; font-size: 9px; }
+.official-big { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.official-big b { font-size: 24px; font-weight: 850; letter-spacing: -0.035em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.official-big b small { font-size: 11px; font-weight: 700; color: var(--ink-soft); margin-left: 2px; }
+.official-big span { font-size: 10.5px; color: var(--ink-soft); }
+.official-sub { font-size: 9px; color: var(--ink-soft); margin-top: 7px; line-height: 1.5; }
+.official-sub a { color: var(--ink); border-bottom: 1px solid color-mix(in srgb, var(--ink) 40%, transparent); text-decoration: none; }
+.official-missing { font-size: 10.5px; color: var(--ink-soft); line-height: 1.5; word-break: keep-all; margin: 0; }
+
+@media (max-width: 760px) {
+  .morph-bar { position: static; transform: none; padding: 3px 5px 3px 9px; gap: 6px; max-width: 100%; }
+  .morph-lab { font-size: 9px; }
+  .morph-seg button { padding: 5px 11px; font-size: 11.5px; }
+  .morph-src { font-size: 9.5px; max-width: 118px; padding-right: 3px; }
+  .morph-banner { position: static; transform: none; max-width: 100%; border-radius: 12px; font-size: 10.5px; padding: 6px 10px; }
+  body.detail-open .morph-bar, body.detail-open .morph-banner { display: none; }
+  .quiz-modal { width: calc(100vw - 16px); padding: 18px 14px 14px; }
+  .quiz-title { font-size: 18px; }
+}
+@media (max-width: 560px) {
+  .morph-src { display: none; }
+}
