@@ -5,6 +5,8 @@
 
 - **라이브 데모 (GitHub Pages)**: https://128june.github.io/ai-seoul-3d/
 - **ctrl-j 도구 페이지**: https://ctrl-j.xyz/tools/ai-seoul-3d
+- **개별 공유 페이지 (SSR·SEO)**: https://ctrl-j.xyz/tools/ai-seoul-3d/healthcare/hosp-97b295eb · https://ctrl-j.xyz/tools/ai-seoul-3d/realestate/gwanak-gu — `{카테고리}/{키}` 123곳 각각 제목·설명·`og:image`·요약 HTML 을 서버에서 렌더
+- **공개 캐시 API (ctrl-j)**: `https://ctrl-j.xyz/tools/ai-seoul-3d/api/snapshot` · `/api/genrank` · `/api/hira` — 키는 서버 환경변수로만 읽고, 6~24시간 캐시·실패 시 번들 스냅샷으로 폴백
 - **저장소**: https://github.com/128june/ai-seoul-3d
 
 ![노을 기본 화면](screenshots/seoul_sunset_landing.png)

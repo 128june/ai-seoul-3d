@@ -1290,7 +1290,8 @@ function sparklineSvg(item, wi) {
   const nums = vals.filter((v) => v != null);
   if (!nums.length) return '<div class="d-note">주간 히스토리가 없습니다.</div>';
   const maxRank = Math.max(10, ...nums);
-  const W = 320, H = 118, padL = 10, padR = 10, padT = 16, padB = 22;
+  // padT/padB 에 여유를 둬 상단 '#1' 라벨과 하단 '10위'·날짜 라벨이 겹치지 않게 한다.
+  const W = 320, H = 134, padL = 10, padR = 10, padT = 22, padB = 40;
   const n = weeks.length;
   const X = (i) => padL + (i / Math.max(1, n - 1)) * (W - padL - padR);
   const Y = (r) => padT + ((r - 1) / Math.max(1, maxRank - 1)) * (H - padT - padB);
@@ -1320,7 +1321,7 @@ function sparklineSvg(item, wi) {
   const grid = `<line x1="${padL}" y1="${Y(1).toFixed(1)}" x2="${W - padR}" y2="${Y(1).toFixed(1)}" stroke="var(--line)" stroke-dasharray="3 4" stroke-width="1"/>
     <line x1="${padL}" y1="${(H - padB).toFixed(1)}" x2="${W - padR}" y2="${(H - padB).toFixed(1)}" stroke="var(--line)" stroke-width="1"/>
     <text x="${padL}" y="${(Y(1) - 4).toFixed(1)}" font-size="9" fill="var(--ink-faint)">1위</text>
-    <text x="${W - padR}" y="${(Y(maxRank) + 11).toFixed(1)}" text-anchor="end" font-size="9" fill="var(--ink-faint)">${maxRank}위</text>
+    <text x="${W - padR}" y="${(H - padB + 12).toFixed(1)}" text-anchor="end" font-size="9" fill="var(--ink-faint)">${maxRank}위</text>
     <text x="${padL}" y="${H - 6}" font-size="9" fill="var(--ink-faint)">${shortDate(weeks[0])}</text>
     <text x="${W - padR}" y="${H - 6}" text-anchor="end" font-size="9" fill="var(--ink-faint)">${shortDate(weeks[n - 1])}</text>`;
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="최근 8주 순위 추이">
@@ -1448,15 +1449,31 @@ function renderDistrictSummary(d) {
   }));
 }
 
+/* 공유 링크: ctrl-j 에서는 SEO 공유 페이지(/tools/ai-seoul-3d/{카테고리}/{키}),
+ * GitHub Pages 에서는 해시 주소(#카테고리/키)를 복사한다. */
+function isCtrlJHost() {
+  const h = location.hostname;
+  return h === 'ctrl-j.xyz' || h.endsWith('.ctrl-j.xyz') || location.pathname.startsWith('/tools/ai-seoul-3d/');
+}
+function shareUrl() {
+  if (!isCtrlJHost()) return location.href;
+  if (state.selectedKey) {
+    return `${location.origin}/tools/ai-seoul-3d/${state.category}/${encodeURIComponent(state.selectedKey)}`;
+  }
+  return `${location.origin}/tools/ai-seoul-3d`;
+}
 async function copyShareLink() {
+  const url = shareUrl();
+  const shown = url.replace(/^https?:\/\//, '');
+  const label = isCtrlJHost() ? '공유 페이지 링크를 복사했습니다: ' : '링크를 복사했습니다: ';
   try {
-    await navigator.clipboard.writeText(location.href);
-    showToast('링크를 복사했습니다: ' + location.hash);
+    await navigator.clipboard.writeText(url);
+    showToast(label + shown);
   } catch (e) {
     const ta = document.createElement('textarea');
-    ta.value = location.href; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
     document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); showToast('링크를 복사했습니다'); } catch (_) { showToast('주소창의 링크를 복사해 주세요'); }
+    try { document.execCommand('copy'); showToast(label + shown); } catch (_) { showToast('주소창의 링크를 복사해 주세요'); }
     ta.remove();
   }
 }
@@ -1945,22 +1962,65 @@ function animate(now) {
 /* ================================================================== */
 /* 19. 부트                                                             */
 /* ================================================================== */
+/* ctrl-j 공개 캐시 API (읽기 전용) — 같은 도구 경로(/tools/ai-seoul-3d/)면 상대 경로,
+ * GitHub Pages 등 외부 호스팅이면 ctrl-j.xyz 절대 주소로 부른다. 2.5초 안에 응답이 없으면
+ * 로컬 ./data/*.json 스냅샷으로 조용히 폴백해 첫 화면이 늦어지지 않게 한다. */
+const CTRLJ_API_BASE = location.pathname.startsWith('/tools/ai-seoul-3d/')
+  ? './api'
+  : 'https://ctrl-j.xyz/tools/ai-seoul-3d/api';
+const API_TIMEOUT_MS = 2500;
+
+async function fetchJsonTimeout(url, ms) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), ms);
+  try {
+    const res = await fetch(url, { cache: 'no-cache', signal: ac.signal, headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadStaticData() {
+  // 1) ctrl-j 캐시 API 먼저 시도 (최대 2.5초)
+  try {
+    const snap = await fetchJsonTimeout(`${CTRLJ_API_BASE}/snapshot`, API_TIMEOUT_MS);
+    const g = snap && snap.genrank;
+    if (g && g.categories && CAT_ORDER.every((cid) => g.categories[cid])) {
+      const source = (snap.meta && snap.meta.source) || 'api';
+      console.info('[AI가 그린 서울] ctrl-j API 응답:', source, snap.meta || {});
+      return { genrank: g, hira: snap.hira || null, source: 'ctrl-j:' + source };
+    }
+    throw new Error('snapshot payload missing categories');
+  } catch (err) {
+    console.info('[AI가 그린 서울] ctrl-j API 사용 불가 → 로컬 스냅샷 폴백:', (err && err.message) || err);
+  }
+  // 2) 로컬 정적 스냅샷 폴백
+  const genrankRes = await fetch('./data/seoul_genrank.json', { cache: 'no-cache' });
+  if (!genrankRes.ok) throw new Error('GenRank 데이터를 불러오지 못했습니다 (' + genrankRes.status + ')');
+  const genrank = await genrankRes.json();
+  let hira = null;
+  try {
+    const hiraRes = await fetch('./data/seoul_hira.json', { cache: 'no-cache' });
+    if (hiraRes.ok) hira = await hiraRes.json();
+  } catch (_) { /* 심평원 스냅샷은 없어도 3D 는 동작한다 */ }
+  return { genrank, hira, source: 'local-snapshot' };
+}
+
 async function boot() {
   buildTogglesUI();
   wireUI();
   try {
-    const [genrankRes, districtsRes, riverRes, hiraRes] = await Promise.all([
-      fetch('./data/seoul_genrank.json', { cache: 'no-cache' }),
+    const [districtsRes, riverRes, loaded] = await Promise.all([
       fetch('./data/seoul_districts.geojson', { cache: 'no-cache' }),
       fetch('./data/hanriver.json', { cache: 'no-cache' }),
-      fetch('./data/seoul_hira.json', { cache: 'no-cache' }).catch(() => null),
+      loadStaticData(),
     ]);
-    if (!genrankRes.ok) throw new Error('GenRank 데이터를 불러오지 못했습니다 (' + genrankRes.status + ')');
-    const genrank = await genrankRes.json();
+    const genrank = loaded.genrank;
+    const hira = loaded.hira;
     const districtsGeo = await districtsRes.json();
     const river = await riverRes.json();
-    let hira = null;
-    if (hiraRes && hiraRes.ok) hira = await hiraRes.json();
 
     const bootHash = location.hash;
     state.data = genrank;
@@ -1992,8 +2052,9 @@ async function boot() {
     if (bootHash && bootHash !== '#realestate') applyHash(bootHash);
 
     const snap = (n = 160) => { for (let i = 0; i < n; i++) { lerpTheme(0.1); applyThemeAndFx(0.1); updateDistricts(0.1); updateBeacons(0.1); updateLabels(); } };
-    window.__seoul = { state, camera, controls, catRuntime, districts, themeCur, themeTarget, fx, CAT_VISUAL, snap, flyTo, selectItem, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE };
+    window.__seoul = { state, camera, controls, catRuntime, districts, themeCur, themeTarget, fx, CAT_VISUAL, snap, flyTo, selectItem, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, shareUrl, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE };
     console.info('[AI가 그린 서울] ready', {
+      dataSource: loaded.source,
       weeks: state.weeks.length,
       mapped: Object.fromEntries(CAT_ORDER.map((c) => [c, state.cats[c].mappedCount])),
       hiraHospitals: hira?.hospitals?.length ?? 0,
