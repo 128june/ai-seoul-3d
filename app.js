@@ -2171,7 +2171,7 @@ function specSectionHtml(disc, topShort) {
       <h3>공식 기록으로 다시 세우기 <span>심평원 전문의 수 순위 · 서울 매핑 ${disc.total}곳</span></h3>
       <div class="cmp-list">${specRows}</div>
       <div class="cmp-note">${esc(disc.specFact || '')}</div>
-      <div class="cmp-legend">순위 옆 ▲/▼ = GenRank AI 추천 순위 대비 상승/하락 계단 · 막대 길이 = 1위 ${esc(topShort)} ${fmtInt(disc.topSpec)}명(100%) 기준 · 출처: GenRank.com · 건강보험심사평가원</div>
+      <div class="cmp-legend">순위 옆 ▲/▼ = GenRank AI 추천 순위 대비 상승/하락 계단 · 막대 길이 = 1위 ${esc(topShort)} ${fmtInt(disc.topSpec)}명(100%) 기준 · 측정 주 ${esc((state.cats.healthcare || {}).week_start || '')} · 출처: GenRank.com · 건강보험심사평가원</div>
     </div>`;
 }
 
@@ -2195,11 +2195,12 @@ function renderComparisonDetail(items, disc) {
   body.innerHTML = `
     <div class="d-top"><span class="d-chip">병원 · 심평원 대조</span><span class="d-chip kind">GenRank AI 순위 × 공식 데이터</span></div>
     <h2 class="d-name">4~6위 3곳 합 &lt; 1위 한 곳</h2>
-    <div class="d-district">${esc(disc.heroLine)}</div>
+    <div class="d-district">${esc(disc.heroLine)} · 측정 주 ${esc((state.cats.healthcare || {}).week_start || '')}</div>
     <div class="cmp-list">${rows}</div>
     <div class="cmp-note"><b>${mult}×</b> 차이 — 1위 ${esc(topShort)}(${fmtInt(disc.topSpec)}명)은 AI 추천 4~6위 3곳(${r46.map((it) => esc(shortHospName(it.name))).join('·')})을 모두 합친 ${fmtInt(disc.sum46)}명의 ${mult}배입니다. 행을 누르면 해당 병원으로 이동합니다.</div>
-    <div class="cmp-legend">막대 길이 = 1위 ${esc(topShort)} 전문의 ${fmtInt(disc.topSpec)}명(100%) 기준</div>
-    ${specSectionHtml(disc, topShort)}`;
+    <div class="cmp-legend">막대 길이 = 1위 ${esc(topShort)} 전문의 ${fmtInt(disc.topSpec)}명(100%) 기준 · 출처: GenRank.com · 건강보험심사평가원</div>
+    ${specSectionHtml(disc, topShort)}
+    <div class="d-links"><a class="primary" href="https://www.genrank.com/ko-kr/c/places-healthcare" target="_blank" rel="noopener">GenRank.com 병원 순위 원문 보기${ICON.external}</a></div>`;
   $('#detail').hidden = false;
   setDetailOpen(true);
   $('#detail').scrollTop = 0;
