@@ -1055,6 +1055,248 @@ function applyBuildingTheme(themeName) {
   }
 }
 
+/* ================================================================== */
+/* 5b. 25개 자치구 절차적 3D 랜드마크 (외부 모델 다운로드 0)               */
+/* ================================================================== */
+const landmarkRoot = new THREE.Group();
+landmarkRoot.name = 'landmarks';
+scene.add(landmarkRoot);
+const lmGeo = {
+  box: buildingBoxGeo,
+  cyl: new THREE.CylinderGeometry(1, 1, 1, 12, 1).translate(0, 0.5, 0),
+  cyl8: new THREE.CylinderGeometry(1, 1, 1, 8, 1).translate(0, 0.5, 0),
+  cone: new THREE.ConeGeometry(1, 1, 12, 1).translate(0, 0.5, 0),
+  cone4: new THREE.ConeGeometry(1, 1, 4, 1).translate(0, 0.5, 0).rotateY(Math.PI / 4),
+  sphere: new THREE.SphereGeometry(1, 12, 8),
+  half: new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+  torus: new THREE.TorusGeometry(1, 0.12, 8, 24).rotateX(Math.PI / 2),
+};
+const lmMat = {
+  glass: new THREE.MeshStandardMaterial({ color: '#7fa8e8', emissive: '#2f5aa8', emissiveIntensity: 0.55, roughness: 0.22, metalness: 0.55 }),
+  stone: new THREE.MeshStandardMaterial({ color: '#b3b1aa', roughness: 0.9, metalness: 0.04 }),
+  tile: new THREE.MeshStandardMaterial({ color: '#27314e', roughness: 0.65, metalness: 0.12 }),
+  metal: new THREE.MeshStandardMaterial({ color: '#a9c0e0', emissive: '#3a5c9a', emissiveIntensity: 0.30, roughness: 0.3, metalness: 0.72 }),
+  gold: new THREE.MeshStandardMaterial({ color: '#ffd17a', emissive: '#c98a2a', emissiveIntensity: 0.55, roughness: 0.32, metalness: 0.55 }),
+  green: new THREE.MeshStandardMaterial({ color: '#2e7a5c', emissive: '#174a38', emissiveIntensity: 0.32, roughness: 0.85, metalness: 0.02 }),
+};
+function lmAdd(g, geo, mat, x, y, z, sx, sy, sz, ry = 0, rz = 0) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.y = ry; m.rotation.z = rz;
+  m.castShadow = false; m.receiveShadow = false; g.add(m); return m;
+}
+const LANDMARK_SPECS = [
+  { gu: '종로구', lon: 126.9770, lat: 37.5788, k: 'palace' },      // 경복궁 근정전
+  { gu: '종로구', lon: 126.9769, lat: 37.5759, k: 'gate' },        // 광화문
+  { gu: '종로구', lon: 126.9815, lat: 37.5925, k: 'rock', s: 1.15 }, // 북악산
+  { gu: '중구', lon: 127.0095, lat: 37.5665, k: 'ddp' },           // DDP
+  { gu: '중구', lon: 126.9752, lat: 37.5600, k: 'gate', s: 0.85 }, // 숭례문
+  { gu: '중구', lon: 126.9779, lat: 37.5663, k: 'cityhall' },      // 서울시청
+  { gu: '용산구', lon: 126.9882, lat: 37.5512, k: 'tv', shadow: true }, // N서울타워
+  { gu: '용산구', lon: 126.9805, lat: 37.5240, k: 'museum' },      // 국립중앙박물관
+  { gu: '송파구', lon: 127.1025, lat: 37.5126, k: 'tower', s: 1.16, shadow: true }, // 롯데월드타워
+  { gu: '송파구', lon: 127.0719, lat: 37.5157, k: 'ring' },        // 잠실주경기장
+  { gu: '영등포구', lon: 126.9400, lat: 37.5196, k: 'goldprism' }, // 63빌딩
+  { gu: '영등포구', lon: 126.9141, lat: 37.5318, k: 'dome', s: 0.85 }, // 국회의사당
+  { gu: '강남구', lon: 127.0617, lat: 37.5116, k: 'stepped', shadow: true }, // 트레이드타워
+  { gu: '강남구', lon: 127.0590, lat: 37.5115, k: 'boxhall' },     // 코엑스
+  { gu: '서초구', lon: 127.0135, lat: 37.4804, k: 'coneHall' },    // 예술의전당
+  { gu: '서초구', lon: 126.9945, lat: 37.5120, k: 'islands' },     // 세빛섬
+  { gu: '마포구', lon: 126.8973, lat: 37.5683, k: 'soccer' },      // 서울월드컵경기장
+  { gu: '마포구', lon: 126.8895, lat: 37.5775, k: 'cluster', s: 0.8 }, // 상암 DMC
+  { gu: '성동구', lon: 127.0410, lat: 37.5444, k: 'park' },        // 서울숲
+  { gu: '성동구', lon: 127.0390, lat: 37.5345, k: 'twin' },        // 아크로서울포레스트·트리마제
+  { gu: '구로구', lon: 126.8652, lat: 37.4981, k: 'dome' },        // 고척스카이돔
+  { gu: '강서구', lon: 126.8320, lat: 37.5680, k: 'greenhouse' },  // 서울식물원 마곡 온실
+  { gu: '관악구', lon: 126.9527, lat: 37.4655, k: 'gateSculpture' }, // 서울대 정문 샤
+  { gu: '동대문구', lon: 127.0473, lat: 37.5802, k: 'twin', s: 1.1, shadow: true }, // 청량리 L65
+  { gu: '동대문구', lon: 127.0097, lat: 37.5711, k: 'fortgate' },  // 흥인지문
+  { gu: '도봉구', lon: 126.9995, lat: 37.6995, k: 'rock', s: 1.25 }, // 도봉산 자운봉
+  { gu: '도봉구', lon: 127.0355, lat: 37.6805, k: 'park', s: 0.7 }, // 서울창포원
+  { gu: '강북구', lon: 126.9910, lat: 37.6580, k: 'rock', s: 1.35 }, // 북한산 백운대·인수봉
+  { gu: '노원구', lon: 127.0880, lat: 37.6550, k: 'rock', s: 1.1 }, // 불암산·수락산
+  { gu: '광진구', lon: 127.0695, lat: 37.5406, k: 'cluster', s: 0.95 }, // 건대 스타시티
+  { gu: '광진구', lon: 127.0750, lat: 37.5455, k: 'pavilion' },    // 어린이대공원 팔각정
+  { gu: '동작구', lon: 126.9645, lat: 37.5015, k: 'spire' },       // 국립현충원 현충탑
+  { gu: '동작구', lon: 126.9395, lat: 37.5125, k: 'market' },      // 노량진수산시장
+  { gu: '서대문구', lon: 126.9597, lat: 37.5737, k: 'gate', s: 0.7 }, // 독립문
+  { gu: '서대문구', lon: 126.9372, lat: 37.5650, k: 'manor' },     // 연세대 언더우드관
+  { gu: '성북구', lon: 127.0030, lat: 37.6000, k: 'wall' },        // 한양도성 성곽선
+  { gu: '양천구', lon: 126.8780, lat: 37.5280, k: 'twin', s: 0.9 }, // 목동 하이페리온
+  { gu: '은평구', lon: 126.9350, lat: 37.6350, k: 'hanok' },       // 은평한옥마을
+  { gu: '은평구', lon: 126.9200, lat: 37.6250, k: 'rock', s: 0.8 }, // 북한산 자락
+  { gu: '강동구', lon: 127.1310, lat: 37.5580, k: 'hut' },         // 암사동 선사주거지
+  { gu: '금천구', lon: 126.8950, lat: 37.4800, k: 'cluster', s: 0.85 }, // 가산 G밸리
+  { gu: '중랑구', lon: 127.0915, lat: 37.5830, k: 'beacon' },      // 용마산 봉수대
+];
+function makeLandmark(kind, s, shadow) {
+  const g = new THREE.Group(); const q = s || 1;
+  const B = lmGeo.box, C = lmGeo.cyl, C8 = lmGeo.cyl8, K = lmGeo.cone, K4 = lmGeo.cone4, S = lmGeo.sphere, H = lmGeo.half, T = lmGeo.torus;
+  const gl = lmMat.glass, st = lmMat.stone, ti = lmMat.tile, me = lmMat.metal, go = lmMat.gold, gr = lmMat.green;
+  switch (kind) {
+    case 'palace': // 경복궁 근정전 — 2층 기와 팔작지붕 + 마당
+      lmAdd(g, B, st, 0, 0, 0, 94, 4, 72); lmAdd(g, B, st, 0, 4, -4, 62, 7, 40);
+      lmAdd(g, B, ti, 0, 11, -4, 52, 22, 30);
+      lmAdd(g, K4, ti, 0, 33, -4, 46, 14, 36); lmAdd(g, K4, ti, 0, 47, -4, 34, 16, 24);
+      lmAdd(g, B, go, 0, 63, -4, 22, 2.6, 4); lmAdd(g, B, st, 0, 4, 24, 20, 3, 8);
+      break;
+    case 'gate': // 광화문·숭례문·독립문
+      lmAdd(g, B, st, 0, 0, 0, 46, 24, 16); lmAdd(g, B, ti, 0, 0, 8.4, 10, 14, 3);
+      lmAdd(g, B, ti, 0, 24, 0, 38, 12, 12); lmAdd(g, K4, ti, 0, 36, 0, 46, 13, 22);
+      lmAdd(g, B, go, 0, 49, 0, 30, 2, 3);
+      break;
+    case 'fortgate': // 흥인지문 — 반원 옹성
+      lmAdd(g, B, st, 0, 0, 0, 44, 22, 16); lmAdd(g, C8, st, 0, 0, 12, 16, 10, 16);
+      lmAdd(g, B, ti, 0, 22, 0, 36, 12, 12); lmAdd(g, K4, ti, 0, 34, 0, 44, 13, 21);
+      lmAdd(g, B, go, 0, 47, 0, 28, 2, 3);
+      break;
+    case 'rock': // 북악산·도봉산·북한산·불암산 바위 능선
+      lmAdd(g, S, gr, 0, 0, 0, 120, 28, 95);
+      lmAdd(g, K, st, -44, 12, 0, 46, 150, 46); lmAdd(g, K, st, 8, 12, 12, 58, 200, 52);
+      lmAdd(g, K, st, 56, 12, -10, 42, 148, 42); lmAdd(g, S, gr, 68, 4, 22, 46, 26, 40);
+      break;
+    case 'tower': // 롯데월드타워 — 테이퍼드 + 상단 V 슬릿
+      lmAdd(g, C, gl, 0, 0, 0, 30, 310, 30); lmAdd(g, C, gl, 0, 310, 0, 20, 190, 20);
+      lmAdd(g, K, gl, 0, 500, 0, 17, 100, 17); lmAdd(g, B, ti, 0, 570, 0, 5, 44, 5);
+      lmAdd(g, C, me, 0, 0, 0, 42, 18, 42); lmAdd(g, T, go, 0, 506, 0, 17, 1.5, 17);
+      break;
+    case 'tv': // N서울타워 — 남산 봉우리 + 슬림 타워 + 팔각 전망대 + 안테나
+      lmAdd(g, K, gr, 0, 0, 0, 250, 120, 220); lmAdd(g, C8, me, 0, 110, 0, 16, 190, 16);
+      lmAdd(g, C8, gl, 0, 290, 0, 42, 22, 42); lmAdd(g, C8, ti, 0, 312, 0, 34, 12, 34);
+      lmAdd(g, C8, me, 0, 324, 0, 5, 86, 5);
+      break;
+    case 'twin': // 아크로/트리마제·청량리 L65·목동 하이페리온
+      lmAdd(g, B, gl, -28, 0, 0, 30, 250, 30); lmAdd(g, B, gl, 20, 0, 8, 28, 290, 28);
+      lmAdd(g, B, gl, 0, 0, -26, 22, 210, 22); lmAdd(g, B, go, 20, 290, 8, 12, 5, 12);
+      lmAdd(g, B, st, 0, 0, 0, 90, 8, 70);
+      break;
+    case 'cluster': // 상암 DMC·건대 스타시티·G밸리
+      lmAdd(g, B, gl, -36, 0, -8, 26, 150, 26); lmAdd(g, B, gl, -4, 0, 14, 30, 205, 30);
+      lmAdd(g, B, gl, 32, 0, -16, 24, 175, 24); lmAdd(g, B, gl, 54, 0, 22, 22, 120, 22);
+      lmAdd(g, B, st, 0, 0, 0, 120, 6, 90);
+      break;
+    case 'stepped': // 무역센터 트레이드타워
+      lmAdd(g, B, gl, 0, 0, 0, 64, 100, 64); lmAdd(g, B, gl, 0, 100, 0, 48, 90, 48);
+      lmAdd(g, B, gl, 0, 190, 0, 34, 100, 34); lmAdd(g, K4, me, 0, 290, 0, 32, 34, 32);
+      lmAdd(g, C, me, 0, 324, 0, 3, 70, 3);
+      break;
+    case 'boxhall': // 코엑스·국립중앙박물관
+      lmAdd(g, B, st, 0, 0, 0, 210, 8, 110); lmAdd(g, B, gl, 0, 8, 0, 196, 42, 94);
+      lmAdd(g, B, ti, 0, 50, 0, 204, 5, 100); lmAdd(g, B, go, 0, 55, 40, 120, 2, 4);
+      break;
+    case 'museum':
+      lmAdd(g, B, st, 0, 0, 0, 190, 8, 130); lmAdd(g, B, st, 0, 8, -18, 160, 36, 78);
+      lmAdd(g, B, gl, 0, 8, 38, 70, 28, 16); lmAdd(g, C, gl, 0, 8, 52, 34, 2, 22);
+      lmAdd(g, B, st, -58, 44, -18, 20, 8, 20); lmAdd(g, B, st, 58, 44, -18, 20, 8, 20);
+      break;
+    case 'ddp': // DDP — 은빛 유선형 곡선
+      for (let i = 0; i < 4; i++) {
+        const m = lmAdd(g, lmGeo.cyl, me, -60 + i * 40, 4, (i % 2) * 18 - 8, 26, 30 + i * 5, 88, 0.3);
+        m.rotation.z = 0.24; m.rotation.x = 0.08;
+      }
+      lmAdd(g, B, st, 0, 0, 0, 180, 4, 110);
+      break;
+    case 'cityhall': // 서울시청 — 곡선 유리 파도
+      lmAdd(g, B, gl, 0, 0, 0, 84, 68, 44);
+      const w1 = lmAdd(g, B, gl, 0, 68, 0, 76, 26, 40); w1.rotation.z = 0.24;
+      lmAdd(g, B, st, -34, 0, 24, 22, 46, 18); lmAdd(g, H, go, 0, 0, 24, 44, 26, 30);
+      break;
+    case 'goldprism': // 63빌딩
+      lmAdd(g, C, go, 0, 0, 0, 26, 240, 26); lmAdd(g, K4, go, 0, 240, 0, 26, 30, 26);
+      lmAdd(g, C, me, 0, 270, 0, 4, 52, 4); lmAdd(g, B, st, 0, 0, 0, 70, 6, 60);
+      break;
+    case 'ring': // 잠실주경기장
+      lmAdd(g, C, st, 0, 0, 0, 92, 16, 92); lmAdd(g, T, me, 0, 32, 0, 86, 16, 86);
+      lmAdd(g, C, ti, 0, 12, 0, 64, 8, 64); lmAdd(g, C, gr, 0, 6, 0, 50, 4, 50);
+      break;
+    case 'dome': // 국회의사당 돔·고척스카이돔·온실
+      lmAdd(g, C, st, 0, 0, 0, 78, 24, 78); lmAdd(g, H, goldprismMat(), 0, 24, 0, 66, 50, 66);
+      lmAdd(g, C8, st, 0, 48, 66, 12, 36, 12);
+      break;
+    case 'greenhouse':
+      lmAdd(g, C, st, 0, 0, 0, 86, 10, 70); lmAdd(g, H, gl, 0, 10, 0, 78, 52, 62);
+      lmAdd(g, H, gl, -60, 10, 10, 42, 30, 42);
+      break;
+    case 'coneHall': // 예술의전당 오페라하우스
+      lmAdd(g, B, st, 0, 0, 0, 100, 16, 80); lmAdd(g, K, ti, 0, 16, 0, 58, 54, 58);
+      lmAdd(g, C, gl, 0, 16, 30, 40, 22, 26); lmAdd(g, B, go, 0, 70, 0, 4, 10, 4);
+      break;
+    case 'islands': // 세빛섬 — 한강 위 3개 유리 섬
+      lmAdd(g, B, gl, -42, 0, 0, 32, 18, 26); lmAdd(g, B, gl, 0, 0, 8, 38, 22, 28);
+      lmAdd(g, B, gl, 42, 0, -4, 30, 16, 24); lmAdd(g, H, me, 0, 22, 8, 16, 8, 14);
+      break;
+    case 'soccer': // 서울월드컵경기장 — 방패연 링 + 마스트
+      lmAdd(g, T, me, 0, 26, 0, 96, 22, 78); lmAdd(g, C, st, 0, 0, 0, 92, 14, 74);
+      lmAdd(g, C, gr, 0, 8, 0, 64, 4, 50);
+      for (const [mx, mz] of [[-66, -44], [66, -44], [-66, 44], [66, 44]]) { lmAdd(g, C, me, mx, 26, mz, 3, 56, 3); }
+      break;
+    case 'gateSculpture': // 서울대 정문 샤 + 관악산 능선
+      lmAdd(g, B, st, -24, 0, 0, 12, 58, 12); lmAdd(g, B, st, 24, 0, 0, 12, 58, 12);
+      const ring = lmAdd(g, T, me, 0, 70, 0, 32, 14, 32, 0, 0.5);
+      lmAdd(g, B, st, 0, 0, 0, 86, 5, 40);
+      lmAdd(g, K, gr, -120, 0, -80, 80, 90, 80); lmAdd(g, K, st, -120, 50, -80, 36, 66, 36);
+      break;
+    case 'spire': // 현충탑
+      lmAdd(g, C, st, 0, 0, 0, 48, 10, 48); lmAdd(g, C8, st, 0, 10, 0, 16, 56, 16);
+      lmAdd(g, K4, st, 0, 66, 0, 18, 20, 18); lmAdd(g, C, go, 0, 10, 0, 4, 66, 4);
+      break;
+    case 'market': // 노량진수산시장 — 곡선 지붕
+      lmAdd(g, B, st, 0, 0, 0, 170, 10, 80); lmAdd(g, B, gl, 0, 10, 0, 158, 22, 68);
+      const r1 = lmAdd(g, B, me, 0, 32, -24, 162, 5, 36); r1.rotation.x = 0.32;
+      const r2 = lmAdd(g, B, me, 0, 32, 24, 162, 5, 36); r2.rotation.x = -0.32;
+      break;
+    case 'manor': // 연세대 언더우드관
+      lmAdd(g, B, st, 0, 0, 0, 86, 34, 36); lmAdd(g, K4, ti, 0, 34, 0, 64, 20, 28);
+      lmAdd(g, B, st, 0, 0, -2, 24, 48, 24); lmAdd(g, K4, ti, 0, 48, -2, 20, 16, 20);
+      break;
+    case 'wall': // 한양도성 성곽선
+      for (let i = 0; i < 5; i++) {
+        lmAdd(g, B, st, -120 + i * 60, 0, -(i % 2) * 14, 56, 20 + (i % 2) * 4, 16);
+        lmAdd(g, B, ti, -120 + i * 60, 20 + (i % 2) * 4, -(i % 2) * 14, 60, 4, 20);
+      }
+      break;
+    case 'hanok': // 은평한옥마을 기와 지붕군
+      for (const [hx, hz, hw] of [[-46, -10, 36], [4, -18, 40], [52, -6, 34], [-18, 32, 32], [38, 34, 30]]) {
+        lmAdd(g, B, st, hx, 0, hz, hw, 14, 22); lmAdd(g, K4, ti, hx, 14, hz, hw + 8, 10, 28);
+      }
+      break;
+    case 'hut': // 암사동 선사주거지 원뿔 움집 3채
+      for (const [hx, hz, hr] of [[-32, 0, 26], [26, -14, 24], [8, 26, 24]]) {
+        lmAdd(g, C, st, hx, 0, hz, hr, 8, hr); lmAdd(g, K, ti, hx, 8, hz, hr, hr * 1.5, hr);
+      }
+      break;
+    case 'pavilion': // 어린이대공원 팔각정
+      lmAdd(g, C8, st, 0, 0, 0, 26, 10, 26); lmAdd(g, C8, ti, 0, 10, 0, 18, 18, 18);
+      lmAdd(g, K, ti, 0, 28, 0, 32, 20, 32); lmAdd(g, C, go, 0, 48, 0, 3, 10, 3);
+      lmAdd(g, S, gr, -46, 0, 12, 26, 18, 26); lmAdd(g, S, gr, 42, 0, -16, 24, 16, 24);
+      break;
+    case 'beacon': // 용마산 봉수대
+      lmAdd(g, K, gr, 0, 0, 0, 110, 54, 96); lmAdd(g, B, st, 0, 46, 0, 34, 22, 34);
+      lmAdd(g, K4, ti, 0, 68, 0, 30, 12, 30); lmAdd(g, C, go, -30, 48, 22, 3, 16, 3);
+      break;
+    case 'park': // 서울숲·서울창포원 — 나무 숲 패치
+      lmAdd(g, B, gr, 0, 0, 0, 170, 4, 130);
+      for (const [tx, tz, tr] of [[-52, -30, 24], [-16, 10, 28], [26, -18, 26], [54, 24, 22], [6, 40, 20], [-40, 38, 18], [72, -22, 18]]) {
+        lmAdd(g, C, ti, tx, 4, tz, 4, 18, 4); lmAdd(g, S, gr, tx, 4 + 34, tz, tr, tr * 1.15, tr);
+      }
+      break;
+    default:
+      lmAdd(g, B, gl, 0, 0, 0, 40, 120, 40);
+  }
+  g.scale.setScalar(1.55 * q);
+  if (shadow) g.children.forEach((m) => { if (m.scale.y > 120) m.castShadow = true; });
+  return g;
+}
+function goldprismMat() { return lmMat.gold; }
+function buildLandmarks() {
+  for (const d of districts) d.landmarkGroups = [];
+  for (const spec of LANDMARK_SPECS) {
+    const d = districtByName.get(spec.gu); if (!d) continue;
+    const [x, z] = project(spec.lon, spec.lat);
+    const g = makeLandmark(spec.k, spec.s || 1, !!spec.shadow);
+    g.position.set(x, d.topY, z); g.userData.landmark = true;
+    landmarkRoot.add(g); d.landmarkGroups.push(g);
+  }
+}
+
 function buildRiver(river) {
   const coords = river.coordinates;
   const rough = [];
@@ -2022,6 +2264,7 @@ function updateDistricts(dt) {
     d.upperMesh.scale.y = Math.max(2, d.curH);
     d.topY = PLATE_BASE_H + d.curH;
     if (d.buildingSets) for (const set of d.buildingSets) set.mesh.position.y = d.topY;
+    if (d.landmarkGroups) for (const lg of d.landmarkGroups) lg.position.y = d.topY;
 
     let mapped = false;
     if (rt) {
@@ -4356,6 +4599,7 @@ async function boot() {
     buildDistricts(districtsGeo);
     buildRiver(river);
     buildCityBuildings();
+    buildLandmarks();
     initCategoryRuntime(genrank);
     initHospExtras(hospTop);
     ALL_ITEMS = allItems();
