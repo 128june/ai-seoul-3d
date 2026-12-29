@@ -28,8 +28,8 @@ const CAT_VISUAL = {
 /* 탭을 바꾸면 짠 하고 바뀌는 헤드라인 · 한 줄 목적 · 카메라 앵글 (400ms 전환) */
 const TAB_COPY = {
   healthcare: {
-    headline: '아플 때 우리 동네 진짜 큰 병원',
-    purpose: '3D 서울 25개 구 전체 · 구 선택 → 실제 전문의 상위 병원 + 전화·길찾기 · AI가 빠뜨린 대형병원 14곳',
+    headline: 'AI 추천을 공식 기록으로 감사합니다 — 아플 때 우리 동네 진짜 큰 병원',
+    purpose: 'AI 추천 순위와 심평원 공식 기록 대조 · 구 선택 → 실제 전문의 상위 병원 + 전화·길찾기 · AI가 빠뜨린 대형병원 14곳',
     view: { az: 0, zoom: 1.0 },
   },
   realestate: {
@@ -1746,7 +1746,7 @@ function renderExtraHospDetail(h) {
       </div>
     </div>
     <p class="d-note">출처: 건강보험심사평가원 병원정보서비스(15001698) · ${esc((state.hospTop && state.hospTop.periodLabel) || '2026-12-29 수집')} · 서울 ${fmtInt((state.hospTop && state.hospTop.coverage && state.hospTop.coverage.seoulTotalCount) || 19968)}곳 중 전문의 수 서울 ${h.seoulRank || '—'}위 · ${esc(h.sgguCdNm)} ${h.guRank ? h.guRank + '위' : ''}</p>
-    <div class="d-links"><a class="primary" href="https://www.data.go.kr/data/15001698/openapi.do" target="_blank" rel="noopener">건강보험심사평가원 원문 보기${ICON.external}</a></div>`;
+    <div class="d-links"><a class="primary" href="https://www.genrank.com/ko-kr/c/places-healthcare" target="_blank" rel="noopener">이 순위의 GenRank 원문 ↗</a><a href="https://www.data.go.kr/data/15001698/openapi.do" target="_blank" rel="noopener">건강보험심사평가원 원문 보기${ICON.external}</a></div>`;
   detail.hidden = false;
   setDetailOpen(true);
   detail.scrollTop = 0;
@@ -1792,7 +1792,7 @@ function renderGuHospCard(gu) {
     <p class="gu-basis">AI 추천 60위(전국 214곳 중) 기준 — GenRank.com 측정 주 2026-12-27. AI 60위 안에 없어도 실제 전문의가 많은 병원을 전문의 수 순으로 보여 줍니다.</p>
     <div class="gu-hosp-list">${list.map((h, i) => guHospRowHtml(h, i)).join('')}</div>
     <p class="d-note">전문의 수 = 과목별 전문의(의과+치과+한방) 합, 값은 심평원 병원정보서비스 원문 그대로입니다. 상급종합·종합병원·병원만 집계했습니다.</p>
-    <div class="d-links"><a class="primary" href="https://www.data.go.kr/data/15001698/openapi.do" target="_blank" rel="noopener">건강보험심사평가원 원문 보기${ICON.external}</a></div>`;
+    <div class="d-links"><a class="primary" href="https://www.genrank.com/ko-kr/c/places-healthcare" target="_blank" rel="noopener">이 순위의 GenRank 원문 ↗</a><a href="https://www.data.go.kr/data/15001698/openapi.do" target="_blank" rel="noopener">건강보험심사평가원 원문 보기${ICON.external}</a></div>`;
   detail.hidden = false;
   setDetailOpen(true);
   detail.scrollTop = 0;
@@ -1929,6 +1929,27 @@ function updateTabChrome(catId, { animate = true } = {}) {
 /* ================================================================== */
 /* 6c. 순위 목록 — 5개 탭 전체 서울 리스트 (AI 추천순 ↔ 공식 기록순)         */
 /* ================================================================== */
+function genrankEntityUrl(item) {
+  return `https://www.genrank.com/ko-kr/e/${encodeURIComponent((item && (item.slug || item.name)) || '')}`;
+}
+function genrankCategoryUrl(cat) {
+  return `https://www.genrank.com/ko-kr/c/${esc((cat && cat.key) || 'places-healthcare')}`;
+}
+/* 지난주 대비 순위 변동 — 8주 히스토리(series) 기준, 최신 주는 rank_delta 사용 */
+function weekDelta(item) {
+  const wi = state.weekIndex;
+  const cur = itemAt(item, wi);
+  if (!cur) return null;
+  const prev = wi > 0 ? itemAt(item, wi - 1) : null;
+  if (prev) return prev.rank - cur.rank;
+  return wi === state.weeks.length - 1 && typeof item.rank_delta === 'number' ? item.rank_delta : null;
+}
+function weekDeltaHtml(delta) {
+  if (delta == null) return '';
+  if (delta > 0) return `<em class="rr-delta up" title="지난주 대비 ${delta}계단 상승">전주 ▲${delta}</em>`;
+  if (delta < 0) return `<em class="rr-delta down" title="지난주 대비 ${-delta}계단 하락">전주 ▼${-delta}</em>`;
+  return `<em class="rr-delta flat" title="지난주와 같은 순위">전주 —</em>`;
+}
 function rankGapHtml(gap) {
   if (gap == null) return '';
   if (gap > 0) return `<em class="rr-gap up">▲${gap}</em>`;
@@ -1943,13 +1964,13 @@ function rankPanelRows(catId, sort) {
       const s = itemAt(it, wi) || { rank: it.rank, score: it.score };
       const o = off && off.byKey[it.key];
       return { type: 'item', item: it, key: it.key, name: it.name, district: it.district, kind: it.kind || 'hospital',
-        aiRank: s.rank, score: s.score,
+        aiRank: s.rank, score: s.score, delta: weekDelta(it),
         official: o ? { value: o.value, unit: '명', metric: '전문의', officialRank: o.officialRank, gap: o.gap, clCdNm: (it.hira && it.hira.clCdNm) || '' } : null };
     });
     if (sort === 'official' && off) base.sort((a, b) => ((a.official && a.official.officialRank) || 999) - ((b.official && b.official.officialRank) || 999));
     else base.sort((a, b) => (a.aiRank ?? 999) - (b.aiRank ?? 999));
     const extra = ((state.hospTop && state.hospTop.missingTop20) || []).map((h) => ({
-      type: 'extra', h, key: h.ykiho, name: h.shortName, district: h.sgguCdNm, kind: 'hospital', aiRank: null, score: null,
+      type: 'extra', h, key: h.ykiho, name: h.shortName, district: h.sgguCdNm, kind: 'hospital', aiRank: null, score: null, delta: null,
       official: { value: h.specialists, unit: '명', metric: '전문의', officialRank: h.seoulRank, gap: null, clCdNm: h.clCdNm, missing: true },
     }));
     extra.sort((a, b) => ((a.official.officialRank) || 999) - ((b.official.officialRank) || 999) || b.official.value - a.official.value);
@@ -1959,7 +1980,7 @@ function rankPanelRows(catId, sort) {
     const s = itemAt(it, wi) || { rank: it.rank, score: it.score };
     const o = off && off.byKey[it.key];
     return { type: 'item', item: it, key: it.key, name: it.name, district: it.district, kind: it.kind,
-      aiRank: s.rank, score: s.score,
+      aiRank: s.rank, score: s.score, delta: weekDelta(it),
       official: o ? { value: o.value, unit: (off.ds && off.ds.unit) || '', metric: (off.ds && (off.ds.metricShort || off.ds.metric)) || '공식', officialRank: o.officialRank, gap: o.gap } : null };
   });
   if (sort === 'official' && off) rows.sort((a, b) => ((a.official && a.official.officialRank) || 9999) - ((b.official && b.official.officialRank) || 9999) || (a.aiRank ?? 9999) - (b.aiRank ?? 9999));
@@ -1976,12 +1997,15 @@ function rankRowHtml(row, sort, hasOfficial) {
   const badge = isExtra ? '<span class="rr-badge missing">AI 추천엔 없음</span>' : (!o ? '<span class="rr-badge none">공식 없음</span>' : '');
   const meta = `<span class="rr-meta">${esc(row.district || '서울')}${badge}</span>`;
   let aiLine = '';
-  if (row.aiRank != null) aiLine = `<span class="rr-ai">AI #${row.aiRank}${row.score != null ? ` · ${fmtScore(row.score)}점` : ''}</span>`;
+  if (row.aiRank != null) aiLine = `<span class="rr-ai">AI #${row.aiRank}${row.score != null ? ` · ${fmtScore(row.score)}점` : ''}${weekDeltaHtml(row.delta)}</span>`;
   else if (isExtra) aiLine = `<span class="rr-ai">AI 60위 밖</span>`;
   const offLine = o
     ? `<span class="rr-off">${isExtra ? `서울 ${o.officialRank}위 · ` : `${esc(o.metric)} `}${fmtInt(o.value)}${esc(o.unit || '')}${isExtra ? ` · ${esc(o.clCdNm || '')}` : rankGapHtml(o.gap)}</span>`
     : '';
-  return `<button type="button" class="rank-row" data-rank-key="${esc(row.key)}" data-rank-type="${row.type}">${rankTxt}<span class="rr-main"><span class="rr-name">${esc(row.name)}</span>${meta}</span><span class="rr-right">${aiLine}${offLine}</span></button>`;
+  const cat = state.cats[state.category];
+  const originUrl = isExtra ? genrankCategoryUrl(cat) : genrankEntityUrl(row.item);
+  const originTitle = isExtra ? 'GenRank 병원 순위 원문에서 확인 (이 병원은 AI 추천 60위 밖)' : `GenRank 원문에서 ${row.name} 보기`;
+  return `<div class="rank-row"><button type="button" class="rr-open" data-rank-key="${esc(row.key)}" data-rank-type="${row.type}" aria-label="${esc(row.name)} 상세 보기">${rankTxt}<span class="rr-main"><span class="rr-name">${esc(row.name)}</span>${meta}</span><span class="rr-right">${aiLine}${offLine}</span></button><a class="rr-origin" href="${originUrl}" target="_blank" rel="noopener" title="${esc(originTitle)}" aria-label="${esc(originTitle)}">GenRank 원문 ↗</a></div>`;
 }
 function renderRankPanel() {
   if (!state.rankOpen) return;
@@ -1995,7 +2019,8 @@ function renderRankPanel() {
   $('#rankCount').textContent = `${rule.main.length + rule.extra.length}곳`;
   $('#rankTitle').textContent = (TAB_COPY[catId] || TAB_COPY.healthcare).headline;
   const wi = state.weekIndex; const week = state.weeks[wi] || cat.week_start;
-  $('#rankSub').textContent = `서울 매핑 ${cat.mappedCount}/${cat.rankingCount} · GenRank 측정 주 ${week} · ${sort === 'official' ? '공식 기록순' : 'AI 추천순'}`;
+  $('#rankSub').textContent = `서울 매핑 ${cat.mappedCount}/${cat.rankingCount} · GenRank 측정 주 ${week} · 매주 갱신 · 전주 대비 변동 표시 · ${sort === 'official' ? '공식 기록순' : 'AI 추천순'}`;
+  const rol = $('#rankOriginLink'); if (rol) rol.href = genrankCategoryUrl(cat);
   const sortWrap = $('#rankSort');
   sortWrap.classList.toggle('hidden', !rule.officialAvailable);
   sortWrap.querySelectorAll('button').forEach((b) => { const on = b.dataset.sort === sort; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
@@ -2011,7 +2036,7 @@ function renderRankPanel() {
     foot = '공개 무인증 공식 수치 없음 — AI 추천 추세만 표시합니다. AI 추천 순위는 품질·판매 순위가 아닙니다.';
   }
   $('#rankFoot').textContent = foot;
-  $('#rankList').querySelectorAll('.rank-row').forEach((b) => b.addEventListener('click', () => openRankRow(b.dataset.rankKey, b.dataset.rankType)));
+  $('#rankList').querySelectorAll('.rr-open').forEach((b) => b.addEventListener('click', () => openRankRow(b.dataset.rankKey, b.dataset.rankType)));
 }
 function openRankRow(key, type) {
   if (type === 'extra') {
@@ -2900,6 +2925,13 @@ function renderHeroDiscovery() {
   const tx = $('#heroDiscoveryText');
   if (!el || !tx) return;
   const cid = state.category;
+  const cat = state.cats && state.cats[cid];
+  const origin = $('#heroOriginLink');
+  if (origin && cat) origin.href = genrankCategoryUrl(cat);
+  const cta = $('#missingCta');
+  if (cta) cta.hidden = cid !== 'healthcare';
+  const fresh = $('#heroFresh');
+  if (fresh && cat) fresh.textContent = `측정 주 ${cat.week_start} · 매주 갱신`;
   if (cid === 'healthcare') {
     const d = state.discoveries && state.discoveries.healthcare;
     if (!d) { el.hidden = true; return; }
@@ -3023,6 +3055,7 @@ function renderDetail(item) {
       <span class="d-chip">${esc(cat.label)} · ${esc(cat.title)}</span>
       <span class="d-chip kind">${kindLabel}</span>
       <span class="d-chip kind">전국 ${cat.total ?? '—'}곳 중</span>
+      <a class="d-origin" href="${genrankEntityUrl(item)}" target="_blank" rel="noopener" title="GenRank 원문에서 ${esc(item.name)} 순위 보기">GenRank 원문 보기 ↗</a>
     </div>
     <h2 class="d-name">${esc(item.name)}</h2>
     <div class="d-district">서울 ${esc(item.district || '')}${item.district ? ' · ' : ''}GenRank AI 추천 순위 · 측정 주 ${esc(cat.week_start)}</div>
@@ -3119,7 +3152,7 @@ function renderDetail(item) {
   }
 
   html += `<div class="d-links">
-    <a class="primary" href="https://www.genrank.com/ko-kr/e/${encodeURIComponent(item.slug || item.name)}" target="_blank" rel="noopener">GenRank.com에서 보기${ICON.external}</a>
+    <a class="primary" href="https://www.genrank.com/ko-kr/e/${encodeURIComponent(item.slug || item.name)}" target="_blank" rel="noopener">GenRank 원문 보기 ↗</a>
     <button type="button" id="shareCardBtn">${ICON.card}공유 카드 저장</button>
     <button type="button" id="copyLinkBtn">${ICON.link}이 화면 링크 복사</button>
   </div>
@@ -3163,7 +3196,7 @@ function renderDistrictSummary(d) {
   } else {
     html += `<div class="d-section"><p class="d-note">이 탭(${esc(cat.label)})의 상위 60위 안에는 ${esc(d.name)}에 매핑되는 GenRank 항목이 없습니다. 다른 탭을 눌러 보거나 빛기둥을 클릭해 보세요.</p></div>`;
   }
-  html += `<div class="d-links"><a class="primary" href="https://www.genrank.com/ko-kr/c/${esc(cat.key)}" target="_blank" rel="noopener">GenRank.com ${esc(cat.label)} 순위 전체 보기${ICON.external}</a></div>`;
+  html += `<div class="d-links"><a class="primary" href="https://www.genrank.com/ko-kr/c/${esc(cat.key)}" target="_blank" rel="noopener">이 순위의 GenRank 원문 ↗</a></div>`;
   detail.querySelector('#detailBody').innerHTML = html;
   detail.hidden = false;
   setDetailOpen(true);
@@ -3456,7 +3489,7 @@ function renderComparisonDetail(items, disc) {
     <div class="cmp-note"><b>${mult}×</b> 차이 — 1위 ${esc(topShort)}(${fmtInt(disc.topSpec)}명)은 AI 추천 4~6위 3곳(${r46.map((it) => esc(shortHospName(it.name))).join('·')})을 모두 합친 ${fmtInt(disc.sum46)}명의 ${mult}배입니다. 행을 누르면 해당 병원으로 이동합니다.</div>
     <div class="cmp-legend">막대 길이 = 1위 ${esc(topShort)} 전문의 ${fmtInt(disc.topSpec)}명(100%) 기준 · 출처: GenRank.com · 건강보험심사평가원</div>
     ${specSectionHtml(disc, topShort)}
-    <div class="d-links"><a class="primary" href="https://www.genrank.com/ko-kr/c/places-healthcare" target="_blank" rel="noopener">GenRank.com 병원 순위 원문 보기${ICON.external}</a></div>`;
+    <div class="d-links"><a class="primary" href="https://www.genrank.com/ko-kr/c/places-healthcare" target="_blank" rel="noopener">이 순위의 GenRank 원문 ↗</a></div>`;
   $('#detail').hidden = false;
   setDetailOpen(true);
   $('#detail').scrollTop = 0;
@@ -3492,7 +3525,7 @@ function renderOfficialCompareDetail(catId) {
     <div class="cmp-list">${rowsHtml}</div>
     ${missingNote}
     <div class="cmp-legend">순위 = ${esc(ds.metric)} 기준 · ${esc(ds.scopeLabel)} (${esc(ds.periodLabel)}) · ▲/▼ = GenRank AI 추천 순위 대비 상승/하락 계단 · 막대 길이 = 1위 ${esc(off.rows[0].short)} ${fmtInt(off.maxValue)}${esc(ds.unit || '')}(100%) 기준 · 출처: GenRank.com · ${esc(ds.publisher)}</div>
-    <div class="d-links"><a class="primary" href="${esc(ds.url)}" target="_blank" rel="noopener">${esc(ds.publisher)} 원문 보기${ICON.external}</a></div>`;
+    <div class="d-links"><a class="primary" href="${genrankCategoryUrl(cat)}" target="_blank" rel="noopener">이 순위의 GenRank 원문 ↗</a><a href="${esc(ds.url)}" target="_blank" rel="noopener">${esc(ds.publisher)} 원문 보기${ICON.external}</a></div>`;
   $('#detail').hidden = false;
   setDetailOpen(true);
   $('#detail').scrollTop = 0;
@@ -4184,6 +4217,15 @@ function wireUI() {
   $('#rankClose')?.addEventListener('click', closeRankPanel);
   $('#rankSort')?.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setRankSort(b.dataset.sort)));
   $('#heroDiscovery')?.addEventListener('click', openHeroComparison);
+  $('#missingCta')?.addEventListener('click', () => {
+    stopTour(true);
+    if (state.category !== 'healthcare') { setCategory('healthcare'); flyToTabView('healthcare'); }
+    const sel = $('#guSelect');
+    const picker = $('#hospPicker');
+    if (picker) { picker.classList.remove('pulse'); void picker.offsetWidth; picker.classList.add('pulse'); }
+    if (sel) sel.focus();
+    showToast('구를 고르면 우리 동네 실제 큰 병원과 AI가 빠뜨린 병원을 보여줍니다');
+  });
   $('#morphSwitch')?.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setHeightMode(b.dataset.mode)));
   $('#quizBtn')?.addEventListener('click', () => openQuiz());
   $('#quizClose')?.addEventListener('click', closeQuiz);

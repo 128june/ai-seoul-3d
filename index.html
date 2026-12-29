@@ -39,18 +39,25 @@
 
 <!-- 상단 좌: 에디토리얼 타이포그래피 -->
 <div class="brand">
-  <p class="brand-eyebrow">AI 추천 팩트체크</p>
+  <p class="brand-eyebrow">AI 추천 감사 리포트 · 팩트체크</p>
   <h1>AI가 그린 서울</h1>
-  <p class="brand-sub" id="brandHeadline">아플 때 우리 동네 진짜 큰 병원</p>
+  <p class="brand-sub" id="brandHeadline">AI 추천을 공식 기록으로 감사합니다 — 아플 때 우리 동네 진짜 큰 병원</p>
   <p class="brand-meta"><span class="brand-dot"></span><span id="brandPurpose">구 선택 → 실제 전문의 상위 병원 + 전화·길찾기 · AI가 빠뜨린 대형병원 14곳</span></p>
 </div>
 
-<!-- 상단 좌: 타이틀 바로 아래 · 교차 데이터 발견 콜아웃 -->
+<!-- 상단 좌: 타이틀 바로 아래 · 교차 데이터 발견 콜아웃 + 첫 화면 행동 버튼 -->
+<div class="hero-stack">
 <button type="button" class="hero-discovery" id="heroDiscovery" hidden>
-  <span class="hd-tag">팩트체크</span>
+  <span class="hd-tag">감사 결과</span>
   <span class="hd-text" id="heroDiscoveryText"></span>
   <span class="hd-cta">실제 데이터와 비교<svg class="ic" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>
 </button>
+<div class="hero-actions" id="heroActions">
+  <button type="button" class="hero-cta" id="missingCta">우리 동네 병원을 AI가 빠뜨렸는지 확인</button>
+  <a class="hero-origin" id="heroOriginLink" href="https://www.genrank.com/ko-kr/c/places-healthcare" target="_blank" rel="noopener">이 순위의 GenRank 원문 ↗</a>
+  <span class="hero-fresh" id="heroFresh">측정 주 2026-12-27 · 매주 갱신</span>
+</div>
+</div>
 
 <!-- 상단 우: 미니멀 컨트롤 -->
 <div class="top-right">
@@ -126,7 +133,7 @@
 <aside class="rank-panel glass" id="rankPanel" hidden aria-live="polite" aria-label="순위 목록">
   <button type="button" class="detail-close" id="rankClose" aria-label="순위 목록 닫기"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <div class="rank-head">
-    <div class="rh-top"><span class="d-chip" id="rankChip">병원 · 순위 목록</span><span class="rh-count" id="rankCount"></span></div>
+    <div class="rh-top"><span class="d-chip" id="rankChip">병원 · 순위 목록</span><span class="rh-count" id="rankCount"></span><a class="rank-origin" id="rankOriginLink" href="https://www.genrank.com/ko-kr/c/places-healthcare" target="_blank" rel="noopener">이 순위의 GenRank 원문 ↗</a></div>
     <h2 class="rank-title" id="rankTitle"></h2>
     <p class="rank-sub" id="rankSub"></p>
     <div class="rank-sort" id="rankSort" role="group" aria-label="정렬">
