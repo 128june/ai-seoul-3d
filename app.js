@@ -25,12 +25,42 @@ const CAT_VISUAL = {
   healthcare: { color: '#53e0b0', rgb: [0.33, 0.88, 0.69] },
 };
 
+/* 탭을 바꾸면 짠 하고 바뀌는 헤드라인 · 한 줄 목적 · 카메라 앵글 (400ms 전환) */
+const TAB_COPY = {
+  healthcare: {
+    headline: '아플 때 우리 동네 진짜 큰 병원',
+    purpose: '구 선택 → 실제 전문의 상위 병원 + 전화·길찾기 · AI가 빠뜨린 대형병원 14곳',
+    view: { az: 0, zoom: 1.0 },
+  },
+  realestate: {
+    headline: '살 동네, AI 1위 vs 실제 인구 1위',
+    purpose: '행정안전부 주민등록 인구 2026.11 대조 — AI가 꼽은 동네와 실제 사람이 사는 동네',
+    view: { az: 0, zoom: 0.93 },
+  },
+  cultural: {
+    headline: '전시·고궁, AI 추천 vs 실제 방문객',
+    purpose: '문화체육관광부 입장객 2025 연간 대조 — AI가 추천한 곳에 실제로 사람이 왔을까',
+    view: { az: 0, zoom: 0.86 },
+  },
+  travel: {
+    headline: '주말 나들이, AI 인기 vs 실제 방문객',
+    purpose: '문화체육관광부 입장객 2025 연간 대조 — AI 인기와 실제 발길이 같은 곳일까',
+    view: { az: 0, zoom: 0.90 },
+  },
+  shopping: {
+    headline: 'AI가 꼽은 서울 쇼핑 명소',
+    purpose: '공개 무인증 공식 수치 없음 — AI 추천 추세만 정직하게 표기',
+    view: { az: 0, zoom: 0.97 },
+  },
+};
+const TAB_VIEW_MS = 430;
+
 const THEME_DEFS = {
   sunset: {
     skyZenith: '#080b2a', skyMid: '#30286a', skyHorizon: '#ff7f55', skyLow: '#ffbc75', skyFlat: '#221d46',
     sunDisc: '#ffc46f', sunHalo: '#ff6c45', sunColor: '#ffa65c',
-    sunAz: 300, sunEl: 3.9, sunStrength: 0.98, sunSize: 0.029,
-    fogColor: '#cf8d7c', fogDensity: 0.000022,
+    sunAz: 292, sunEl: 3.9, sunStrength: 0.98, sunSize: 0.029,
+    fogColor: '#cf8d7c', fogDensity: 0.000010,
     waterDeep: '#0a1030', waterMid: '#3a2a60', waterShallow: '#ff9a6a',
     hemiSky: '#6b7fe0', hemiGround: '#1a1838', hemiInt: 0.95,
     ambientColor: '#3d55b8', ambientInt: 0.80,
@@ -44,6 +74,7 @@ const THEME_DEFS = {
     riverRim: '#ffd3a2', bridge: '#222a50', bridgeLight: '#ffd3a2',
     windowColor: '#ff9f4f', windowGlow: 1.55, windowDensity: 0.9,
     rimColor: '#ff9c6c', rimStrength: 0.72,
+    roadColor: '#ffd9b8', parkColor: '#1f6b5e', gridStrength: 0.30, parkStrength: 0.50,
     exposure: 1.04,
     buildingColors: ['#2a3260', '#343c6e', '#3c3d74', '#252d59', '#44417b', '#2f3968'],
   },
@@ -51,7 +82,7 @@ const THEME_DEFS = {
     skyZenith: '#1a5bb5', skyMid: '#6bb5ee', skyHorizon: '#dff1ff', skyLow: '#f8fcff', skyFlat: '#a6cef0',
     sunDisc: '#fffbe8', sunHalo: '#ffe7a8', sunColor: '#fff2cc',
     sunAz: 250, sunEl: 40, sunStrength: 0.92, sunSize: 0.026,
-    fogColor: '#d3e5f4', fogDensity: 0.000016,
+    fogColor: '#d3e5f4', fogDensity: 0.000008,
     waterDeep: '#155a8c', waterMid: '#389ad0', waterShallow: '#a5e4ee',
     hemiSky: '#e8f5ff', hemiGround: '#a7b0b5', hemiInt: 1.05,
     ambientColor: '#ffffff', ambientInt: 0.38,
@@ -64,14 +95,15 @@ const THEME_DEFS = {
     riverRim: '#4f92d8', bridge: '#eef1f3', bridgeLight: '#2f74c8',
     windowColor: '#fff0c8', windowGlow: 0.07, windowDensity: 0.25,
     rimColor: '#ffffff', rimStrength: 0.18,
+    roadColor: '#ffffff', parkColor: '#8fc98d', gridStrength: 0.62, parkStrength: 0.55,
     exposure: 0.98,
     buildingColors: ['#f2f1ec', '#e0e6eb', '#cfd8e0', '#eae4da', '#c6d0d9', '#f7f5f0'],
   },
   night: {
     skyZenith: '#02040f', skyMid: '#081335', skyHorizon: '#162f66', skyLow: '#255093', skyFlat: '#040915',
     sunDisc: '#dbe8ff', sunHalo: '#5f7ee0', sunColor: '#a9c3ff',
-    sunAz: 300, sunEl: 9, sunStrength: 0.55, sunSize: 0.026,
-    fogColor: '#0e214e', fogDensity: 0.000024,
+    sunAz: 292, sunEl: 9, sunStrength: 0.55, sunSize: 0.026,
+    fogColor: '#0e214e', fogDensity: 0.000012,
     waterDeep: '#040c22', waterMid: '#0b2350', waterShallow: '#2668ad',
     hemiSky: '#2a4a94', hemiGround: '#050916', hemiInt: 0.55,
     ambientColor: '#243a78', ambientInt: 0.55,
@@ -84,6 +116,7 @@ const THEME_DEFS = {
     riverRim: '#8fd9ff', bridge: '#1a2446', bridgeLight: '#a8e0ff',
     windowColor: '#ffc56e', windowGlow: 2.35, windowDensity: 1.1,
     rimColor: '#7ad7ff', rimStrength: 0.95,
+    roadColor: '#8fd0ff', parkColor: '#125a52', gridStrength: 0.28, parkStrength: 0.45,
     exposure: 1.18,
     buildingColors: ['#131c3b', '#192447', '#1f2a51', '#101731', '#232c57', '#16203f'],
   },
@@ -166,6 +199,8 @@ const state = {
   selectedKey: null, selectedDistrictKey: null, hoverDistrictKey: null, compareKeys: null, playing: false, tour: null, loaded: false,
   dataSource: null, fallbackReason: null, discoveries: null,
   heightMode: 'ai', official: null, officialByCat: {}, morph: { from: 0, to: 0, t0: -1e9, dur: 0 }, quiz: null,
+  hospTop: null, selectedGu: null, showMissing: false, selectedExtraKey: null,
+  rankOpen: false, rankSort: 'ai',
 };
 const fx = { height: 1, waves: 1, glint: 1, sky: 1, fog: 1, windows: 1, spires: 1 };
 
@@ -220,8 +255,9 @@ scene.fog = new THREE.FogExp2('#cf8d7c', 0.000022);
 
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 8, 320000);
 const LANDING = {
-  target: new THREE.Vector3(-520, 130, 3100),
-  position: new THREE.Vector3(17600, 3520, 10800),
+  /* 정북 방향(true compass): 서울 남쪽(+Z)에서 북쪽(-Z)을 바라보는 46° 부감 — 서→동으로 흐르는 한강과 25개 구 */
+  target: new THREE.Vector3(0, 120, 0),
+  position: new THREE.Vector3(0, 25634, 24661),
 };
 camera.position.copy(LANDING.position);
 
@@ -246,7 +282,7 @@ controls.touches.ONE = THREE.TOUCH.PAN;
 controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
 controls.minDistance = 420;
 controls.maxDistance = 42000;
-controls.minPolarAngle = 0.12;
+controls.minPolarAngle = Math.PI * 0.26;
 controls.maxPolarAngle = Math.PI * 0.485;
 controls.update();
 
@@ -301,6 +337,10 @@ const shared = {
   winDensity: { value: 0.86 },
   rimColor: { value: new THREE.Color('#ff9c6c') },
   rimStrength: { value: 0.72 },
+  roadColor: { value: new THREE.Color('#ffd9b8') },
+  parkColor: { value: new THREE.Color('#1f6b5e') },
+  gridStrength: { value: 0.30 },
+  parkStrength: { value: 0.50 },
 };
 
 /* ================================================================== */
@@ -391,8 +431,8 @@ sunLight.shadow.camera.top = 22500;
 sunLight.shadow.camera.bottom = -22500;
 sunLight.shadow.camera.near = 1000;
 sunLight.shadow.camera.far = 70000;
-sunLight.shadow.bias = -0.0005;
-sunLight.shadow.normalBias = 24;
+sunLight.shadow.bias = -0.00035;
+sunLight.shadow.normalBias = 42;
 sunLight.target.position.set(0, 0, 1500);
 scene.add(sunLight);
 scene.add(sunLight.target);
@@ -404,7 +444,7 @@ const groundMat = new THREE.MeshStandardMaterial({ color: '#10152e', roughness: 
 const groundMesh = new THREE.Mesh(new THREE.CircleGeometry(170000, 72), groundMat);
 groundMesh.rotation.x = -Math.PI / 2;
 groundMesh.position.y = -18;
-groundMesh.receiveShadow = true;
+groundMesh.receiveShadow = false;
 scene.add(groundMesh);
 
 /* --- 공용 창문 셰이더 소재 --- */
@@ -507,6 +547,12 @@ function makeBuildingMaterial() {
           totalEmissiveRadiance += warm * frame * lit * aa * farFade * sideMask * flick * uWinGlow * (0.14 + 0.58 * litB);
           float rimF = pow(1.0 - max(dot(normalize(cameraPosition - vWPos), sN), 0.0), 3.0);
           totalEmissiveRadiance += uRimColor * rimF * sideMask * uRimStrength * 0.28;
+        }
+        // 지붕 상면 — 낮은 노을빛에서도 검게 죽지 않게 구 틴트 기준으로 부드럽게 들뜨다
+        float topMask = smoothstep(0.55, 0.9, sN.y);
+        if (topMask > 0.01) {
+          vec3 roofTone = diffuseColor.rgb * 0.95 + vec3(0.042, 0.054, 0.080);
+          totalEmissiveRadiance += roofTone * topMask;
         }`);
   };
   m.customProgramCacheKey = () => 'ai-seoul-building-v1';
@@ -727,7 +773,7 @@ function buildDistricts(geojson) {
     const baseMesh = new THREE.Mesh(baseGeo, baseMat);
     baseMesh.scale.y = PLATE_BASE_H;
     baseMesh.castShadow = true;
-    baseMesh.receiveShadow = true;
+    baseMesh.receiveShadow = false;
     baseMesh.userData.districtKey = p.key;
     districtRoot.add(baseMesh);
 
@@ -735,12 +781,65 @@ function buildDistricts(geojson) {
     const upperGeo = new THREE.ExtrudeGeometry(makeShapes(0.955), { depth: 1, bevelEnabled: false, steps: 1, curveSegments: 1 });
     upperGeo.rotateX(-Math.PI / 2);
     const roofMat = new THREE.MeshStandardMaterial({ color: '#2c3562', roughness: 0.9, metalness: 0.02 });
+    /* 자치구 상판 = 도시 지도 — 간선·대각선 도로망, 골목 격자, 실제 위치의 대표 공원, 미세 블록 톤 */
+    roofMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uRoadColor = shared.roadColor;
+      shader.uniforms.uParkColor = shared.parkColor;
+      shader.uniforms.uGridStrength = shared.gridStrength;
+      shader.uniforms.uParkStrength = shared.parkStrength;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\nvarying vec3 vRoofWPos;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRoofWPos = (modelMatrix * vec4(position, 1.0)).xyz;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec3 vRoofWPos;
+          uniform vec3 uRoadColor, uParkColor;
+          uniform float uGridStrength, uParkStrength;
+          float rHash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+          float rLine(float v, float period, float w) {
+            float m = abs(mod(v + period * 0.5, period) - period * 0.5);
+            return 1.0 - smoothstep(w, w + 18.0, m);
+          }
+          float rPark(vec2 p, vec2 c, vec2 r) {
+            vec2 d = (p - c) / r;
+            return 1.0 - smoothstep(0.80, 1.05, dot(d, d));
+          }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          {
+            vec2 p = vRoofWPos.xz;
+            float distC = length(cameraPosition - vRoofWPos);
+            float nearFade = 1.0 - smoothstep(2600.0, 15000.0, distC);
+            float farFade = 1.0 - smoothstep(38000.0, 62000.0, distC);
+            float major = max(rLine(p.x, 1450.0, 24.0), rLine(p.y, 1450.0, 24.0));
+            vec2 q = mat2(0.82, -0.57, 0.57, 0.82) * p;
+            float diag = rLine(q.x, 2250.0, 17.0);
+            float minor = max(rLine(p.x, 272.0, 5.0), rLine(p.y, 272.0, 5.0));
+            float road = clamp(major * 0.95 + diag * 0.62 + minor * 0.32 * nearFade, 0.0, 1.0);
+            float parks = 0.0;
+            parks = max(parks, rPark(p, vec2(865.0, 1669.0), vec2(760.0, 760.0)));      // 남산
+            parks = max(parks, rPark(p, vec2(-124.0, -1382.0), vec2(330.0, 470.0)));    // 경복궁
+            parks = max(parks, rPark(p, vec2(1112.0, -1293.0), vec2(420.0, 480.0)));    // 창덕궁·종묘
+            parks = max(parks, rPark(p, vec2(5524.0, 2421.0), vec2(460.0, 390.0)));     // 서울숲
+            parks = max(parks, rPark(p, vec2(8259.0, 5118.0), vec2(560.0, 480.0)));     // 올림픽공원
+            parks = max(parks, rPark(p, vec2(-9741.0, -520.0), vec2(600.0, 520.0)));    // 월드컵공원
+            parks = max(parks, rPark(p, vec2(-4977.0, 7992.0), vec2(260.0, 250.0)));    // 보라매공원
+            parks = max(parks, rPark(p, vec2(8436.0, 2244.0), vec2(430.0, 370.0)));     // 어린이대공원
+            parks = max(parks, rPark(p, vec2(-4447.0, 4565.0), vec2(360.0, 620.0)));    // 여의도공원
+            parks = max(parks, rPark(p, vec2(10994.0, 6334.0), vec2(420.0, 330.0)));    // 석촌호수
+            float blk = rHash(floor(p / 205.0));
+            totalEmissiveRadiance += (uRoadColor * road * uGridStrength + uParkColor * parks * uParkStrength) * farFade;
+            totalEmissiveRadiance += diffuseColor.rgb * (blk - 0.5) * 0.16 * nearFade;
+            float lane = road * major * (0.5 + 0.5 * step(0.5, fract((p.x + p.y) / 46.0)));
+            totalEmissiveRadiance += uRoadColor * lane * 0.10 * uGridStrength * nearFade;
+          }`);
+    };
+    roofMat.customProgramCacheKey = () => 'ai-seoul-roof-v1';
     const wallMat = makeWindowMaterial({ color: '#1d2446', cellU: 26, cellV: 15, far0: 3500, far1: 9500, roughness: 0.9, metalness: 0.02 });
     const upperMesh = new THREE.Mesh(upperGeo, [roofMat, wallMat]);
     upperMesh.position.y = PLATE_BASE_H;
     upperMesh.scale.y = 12;
     upperMesh.castShadow = true;
-    upperMesh.receiveShadow = true;
+    upperMesh.receiveShadow = false;
     upperMesh.userData.districtKey = p.key;
     districtRoot.add(upperMesh);
 
@@ -925,7 +1024,7 @@ function buildCityBuildings() {
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.position.set(0, d.topY, 0);
       mesh.castShadow = castShadow;
-      mesh.receiveShadow = true;
+      mesh.receiveShadow = castShadow;
       districtRoot.add(mesh);
       d.buildingSets.push({ mesh, data: list });
     };
@@ -1063,10 +1162,19 @@ const haloGeo = new THREE.SphereGeometry(64, 16, 12);
 const pinGeo = new THREE.CylinderGeometry(1.0, 2.3, 1, 6, 1, true).translate(0, 0.5, 0);
 const beamGeo = new THREE.CylinderGeometry(10, 42, 1, 8, 1, true).translate(0, 0.5, 0);
 const ringGeo = new THREE.RingGeometry(52, 76, 40).rotateX(-Math.PI / 2);
+/* 마커 클릭용 넉넉한 투명 히트 실린더 — 위에서 볼 때 얇은 빛기둥이 점으로 줄어도 잘 잡히게 */
+const beaconHitGeo = new THREE.CylinderGeometry(46, 46, 1, 10, 1, false).translate(0, 0.5, 0);
+const beaconHitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
 
 const catRuntime = {};
 let labels = [];
 const labelsRoot = $('#labels');
+const extraLabelsRoot = $('#extra-labels');
+let extraLabels = [];
+let extraBeacons = [];
+let hospExtraRoot = null;
+const HOSP_EXTRA_COLORS = { missing: '#ff6579', top: '#53e0b0' };
+function shortHospLabel(h) { return (h && (h.shortName || h.name)) || ''; }
 
 function initCategoryRuntime(genrank) {
   for (const catId of CAT_ORDER) {
@@ -1145,6 +1253,11 @@ function initCategoryRuntime(genrank) {
 
       group.add(g);
       const b = { item, isDistrictItem, group: g, body, crystal, halo, pin, pinMat, beam, beamMat, ring, x, z, curH: 40, district: d };
+      const hit = new THREE.Mesh(beaconHitGeo, beaconHitMat);
+      hit.userData.beaconKey = item.key;
+      hit.scale.y = 420;
+      g.add(hit);
+      b.hit = hit;
       beacons.push(b);
       if (isDistrictItem) markerByDistrict[item.district] = b;
     }
@@ -1154,6 +1267,519 @@ function initCategoryRuntime(genrank) {
       maxScore, bodyMat, crystalMat, haloMat, ringMat, itemByKey: new Map(cat.items.map((i) => [i.key, i])),
     };
   }
+}
+
+/* ================================================================== */
+/* 6b. 우리 동네 진짜 큰 병원 — 심평원 서울 19,968건 실측 + AI 누락 TOP 20 */
+/* ================================================================== */
+function hospTopMax() { return (state.hospTop && state.hospTop.specialistMax) || 1135; }
+function extraHospHeight(h) {
+  const norm = clamp((h.specialists || 0) / hospTopMax(), 0, 1);
+  return 14 + (70 + 630 * Math.pow(norm, 0.9));
+}
+function ensureHospExtraRuntime() {
+  if (hospExtraRoot) return;
+  hospExtraRoot = new THREE.Group();
+  hospExtraRoot.visible = false;
+  scene.add(hospExtraRoot);
+  const mats = {};
+  for (const kind of ['missing', 'top']) {
+    const col = new THREE.Color(HOSP_EXTRA_COLORS[kind]);
+    mats[kind] = {
+      body: new THREE.MeshStandardMaterial({ color: col.clone().lerp(new THREE.Color('#12182e'), 0.42), emissive: col.clone(), emissiveIntensity: 0.92, roughness: 0.26, metalness: 0.45 }),
+      crystal: new THREE.MeshBasicMaterial({ color: col.clone().lerp(new THREE.Color('#ffffff'), 0.5) }),
+      halo: new THREE.MeshBasicMaterial({ color: col.clone(), transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false }),
+    };
+  }
+  hospExtraRoot.userData.mats = mats;
+}
+function currentExtraList() {
+  if (!state.hospTop || state.category !== 'healthcare') return [];
+  const out = []; const seen = new Set();
+  const add = (h) => {
+    if (!h || !h.ykiho || seen.has(h.ykiho)) return;
+    seen.add(h.ykiho);
+    out.push({ h, kind: h.inGenRankTop60 ? 'top' : 'missing' });
+  };
+  if (state.selectedGu) for (const h of (state.hospTop.byGu && state.hospTop.byGu[state.selectedGu]) || []) add(h);
+  if (state.showMissing) for (const h of state.hospTop.missingTop20 || []) add(h);
+  return out;
+}
+function rebuildHospExtras() {
+  ensureHospExtraRuntime();
+  const mats = hospExtraRoot.userData.mats;
+  for (const old of [...hospExtraRoot.children]) hospExtraRoot.remove(old);
+  extraLabelsRoot.innerHTML = '';
+  extraLabels = [];
+  extraBeacons = [];
+  const list = currentExtraList();
+  hospExtraRoot.visible = state.category === 'healthcare' && list.length > 0;
+  if (!hospExtraRoot.visible) return;
+  for (const rec of list) {
+    const h = rec.h; const kind = rec.kind;
+    const d = districtByName.get(h.sgguCdNm);
+    if (!d || typeof h.lon !== 'number' || typeof h.lat !== 'number') continue;
+    const [x, z] = project(h.lon, h.lat);
+    const g = new THREE.Group();
+    g.position.set(x, d.topY, z);
+    const body = new THREE.Mesh(spireGeo, mats[kind].body);
+    body.scale.set(0.86, extraHospHeight(h), 0.86);
+    body.castShadow = true;
+    body.userData.extraHospYkiho = h.ykiho;
+    g.add(body);
+    const crystal = new THREE.Mesh(crystalGeo, mats[kind].crystal);
+    crystal.position.y = extraHospHeight(h) + 12;
+    crystal.scale.set(0.86, 1.7, 0.86);
+    g.add(crystal);
+    const halo = new THREE.Mesh(haloGeo, mats[kind].halo);
+    halo.position.y = extraHospHeight(h) + 14;
+    halo.scale.setScalar(0.86);
+    g.add(halo);
+    const pinMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(HOSP_EXTRA_COLORS[kind]), transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const pin = new THREE.Mesh(pinGeo, pinMat);
+    pin.scale.y = extraHospHeight(h) * 1.12 + 320;
+    g.add(pin);
+    hospExtraRoot.add(g);
+    const b = { h, kind, group: g, body, crystal, halo, pin, pinMat, x, z, district: d, curH: extraHospHeight(h) };
+    const hit = new THREE.Mesh(beaconHitGeo, beaconHitMat);
+    hit.userData.extraHospYkiho = h.ykiho;
+    hit.scale.y = Math.max(extraHospHeight(h) + 90, 180);
+    g.add(hit);
+    b.hit = hit;
+    extraBeacons.push(b);
+
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = `pin pin-extra ${kind}${state.selectedExtraKey === h.ykiho ? ' selected' : ''}`;
+    el.dataset.ykiho = h.ykiho;
+    el.style.setProperty('--pin-color', HOSP_EXTRA_COLORS[kind]);
+    const rankTxt = h.inGenRankTop60 ? `AI ${h.genrankRank}위` : 'AI 누락';
+    el.innerHTML = `<span class="pin-body"><span class="pin-rank">${esc(rankTxt)}</span><span class="pin-name">${esc(shortHospLabel(h))}</span><span class="pin-dl">${fmtInt(h.specialists)}명</span></span><span class="pin-line"></span><span class="pin-dot"></span>`;
+    extraLabelsRoot.appendChild(el);
+    extraLabels.push({ h, el, beacon: b, kind });
+  }
+}
+function updateHospExtras(dt) {
+  if (!hospExtraRoot || !hospExtraRoot.visible) return;
+  const t = shared.time.value;
+  for (const b of extraBeacons) {
+    b.curH = damp(b.curH, extraHospHeight(b.h), 6.0, dt);
+    b.body.scale.y = b.curH;
+    b.crystal.position.y = b.curH + 12;
+    b.halo.position.y = b.curH + 14;
+    b.halo.scale.setScalar(0.82 + 0.12 * Math.sin(t * 2.1 + b.x * 0.001));
+    if (b.hit) b.hit.scale.y = Math.max(b.curH + 90, 180);
+    const sel = state.selectedExtraKey === b.h.ykiho;
+    b.pin.scale.y = b.curH * 1.12 + 320;
+    b.pinMat.opacity = (sel ? 0.95 : 0.60) + 0.10 * Math.sin(t * 2.4 + b.x * 0.002);
+  }
+}
+function updateExtraLabels() {
+  if (!extraLabels.length) return;
+  const W = window.innerWidth, H = window.innerHeight;
+  const mob = W <= 760;
+  const detailOpen = document.body.classList.contains('detail-open');
+  const heroEl = mob ? document.querySelector('#heroDiscovery') : null;
+  const topSafe = mob ? Math.ceil((heroEl && !heroEl.hidden ? heroEl.getBoundingClientRect().bottom : 220) + 10) : 66;
+  let bottomPad = W <= 560 ? 230 : 90;
+  if (mob && detailOpen) {
+    const dr = $('#detail').getBoundingClientRect();
+    bottomPad = Math.max(bottomPad, H - dr.top + 12);
+  }
+  const cands = [];
+  for (const L of extraLabels) {
+    L.el.style.display = 'none';
+    const b = L.beacon;
+    const anchorY = b.district.topY + b.curH + 26;
+    _proj.set(b.x, anchorY, b.z).project(camera);
+    const inFront = _proj.z > -1 && _proj.z < 1;
+    const sx = (_proj.x * 0.5 + 0.5) * W;
+    const sy = (-_proj.y * 0.5 + 0.5) * H;
+    const onScreen = inFront && sx > 52 && sx < W - 52 && sy > topSafe && sy < H - bottomPad;
+    const rank = L.kind === 'gu' ? (L.h.guRank || 99) : 50 + (L.h.seoulRank || 99);
+    cands.push({ L, sx, sy, onScreen, selected: state.selectedExtraKey === L.h.ykiho, rank });
+  }
+  cands.sort((a, b) => (Number(b.selected) - Number(a.selected)) || (a.rank - b.rank));
+  const placed = [];
+  for (const c of cands) {
+    if (!c.onScreen) continue;
+    const w = 44 + Math.min(shortHospLabel(c.L.h).length, 16) * 11 + 38;
+    const h = 62;
+    let chosen = null;
+    for (const dy of [0, -26, -52, -78, -104]) {
+      const ty = c.sy + dy;
+      if (ty - h < topSafe) continue;
+      const rect = { l: c.sx - w / 2, r: c.sx + w / 2, t: ty - h, b: ty + 2 };
+      if (mob && rect.t < topSafe) continue;
+      if (W > 760 && rect.l < 660 && rect.t < 300) continue; // 상단 좌 브랜드·콜아웃·모프 바·구 선택기 뒤로 숨지 않게
+      if (W > 760 && detailOpen && rect.r > W - 368 && rect.t < 740) continue; // 우측 상세 카드 뒤
+      const hit = !c.selected && placed.some((p) => !(rect.r < p.l - 4 || rect.l > p.r + 4 || rect.b < p.t - 4 || rect.t > p.b + 6));
+      if (!hit) { chosen = { ty, rect, dy }; break; }
+    }
+    if (!chosen) continue;
+    placed.push(chosen.rect);
+    pinRects.push({ l: chosen.rect.l - 8, r: chosen.rect.r + 8, t: chosen.rect.t - 8, b: chosen.rect.b + 2 });
+    c.L.el.style.setProperty('--extra-stagger', `${-chosen.dy}px`);
+    c.L.el.style.display = '';
+    c.L.el.style.transform = `translate(${c.sx.toFixed(1)}px, ${chosen.ty.toFixed(1)}px) translate(-50%, -100%)`;
+  }
+}
+function extraPinAt(clientX, clientY) {
+  for (const L of extraLabels) {
+    if (L.el.style.display === 'none') continue;
+    const r = L.el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) return L.h;
+  }
+  return null;
+}
+
+function telHrefOf(tel) { return String(tel || '').replace(/[^0-9+]/g, ''); }
+function naverMapUrlOf(name, addr) { return `https://map.naver.com/p/search/${encodeURIComponent(`${name} ${addr || '서울'}`)}`; }
+function extraHospActionsHtml(h, { back = false } = {}) {
+  const tel = telHrefOf(h.telno);
+  return `<div class="d-actions">
+    ${tel ? `<a class="d-act" href="tel:${esc(tel)}" aria-label="${esc(shortHospLabel(h))} 전화 걸기">${ICON.phone}전화 걸기</a>` : ''}
+    <a class="d-act" href="${naverMapUrlOf(shortHospLabel(h), h.addr)}" target="_blank" rel="noopener" aria-label="${esc(shortHospLabel(h))} 길찾기">${ICON.directions}길찾기</a>
+    ${back && state.selectedGu ? `<button type="button" class="d-act" id="backGuBtn">${esc(state.selectedGu)} 목록</button>` : ''}
+  </div>`;
+}
+function renderExtraHospDetail(h) {
+  const detail = $('#detail'); const body = $('#detailBody');
+  const missing = !h.inGenRankTop60;
+  const etc = [h.mdeptSdrCnt ? `의과 ${fmtInt(h.mdeptSdrCnt)}명` : '', h.detySdrCnt ? `치과 ${fmtInt(h.detySdrCnt)}명` : '', h.cmdcSdrCnt ? `한방 ${fmtInt(h.cmdcSdrCnt)}명` : ''].filter(Boolean).join(' · ');
+  body.innerHTML = `
+    <div class="d-top">
+      <span class="d-chip">병원 · 우리 동네 진짜 큰 병원</span>
+      <span class="d-chip kind">심평원 실측</span>
+      <span class="d-chip kind">서울 전문의 ${h.seoulRank || '—'}위</span>
+    </div>
+    <h2 class="d-name">${esc(shortHospLabel(h))}</h2>
+    <div class="d-district">서울 ${esc(h.sgguCdNm)} · ${esc(h.clCdNm)} · 건강보험심사평가원 병원정보서비스(15001698)</div>
+    <div class="extra-hosp-badge ${missing ? 'missing' : 'ai'}">${esc(h.badge)}</div>
+    <p class="extra-plain">${esc(h.plainLine)}</p>
+    ${extraHospActionsHtml(h, { back: true })}
+    <div class="d-section">
+      <div class="hira">
+        <div class="hira-head"><span class="seal">${ICON.check}</span>건강보험심사평가원 공식 데이터 · 병원정보서비스(15001698)</div>
+        <div class="hira-big">
+          <div class="hb"><span>전문의 (과목별)</span><b>${fmtInt(h.specialists)}<small>명</small></b></div>
+          <div class="hb"><span>총 의사 수</span><b>${fmtInt(h.drTotCnt)}<small>명</small></b></div>
+        </div>
+        <dl class="hira-rows">
+          <div><dt>종별</dt><dd>${esc(h.clCdNm || '—')}</dd></div>
+          <div><dt>전문의</dt><dd>${fmtInt(h.specialists)}명${etc ? ` (${etc})` : ''}</dd></div>
+          <div><dt>주소</dt><dd>${esc(h.addr || '—')}</dd></div>
+          <div><dt>전화</dt><dd>${esc(h.telno || '—')}</dd></div>
+          <div><dt>심평원 원문명</dt><dd>${esc(h.name || '')}</dd></div>
+        </dl>
+        <div class="hira-sub">기준: ${esc((state.hospTop && state.hospTop.genrankBasis) || 'GenRank.com AI 추천 병원 60위(전국 214곳 중) · 측정 주 2026-12-27')}. 값은 심평원 API 원문 그대로입니다. AI 추천 순위는 품질·판매 순위가 아닙니다.</div>
+      </div>
+    </div>
+    <p class="d-note">출처: 건강보험심사평가원 병원정보서비스(15001698) · ${esc((state.hospTop && state.hospTop.periodLabel) || '2026-12-29 수집')} · 서울 ${fmtInt((state.hospTop && state.hospTop.coverage && state.hospTop.coverage.seoulTotalCount) || 19968)}곳 중 전문의 수 서울 ${h.seoulRank || '—'}위 · ${esc(h.sgguCdNm)} ${h.guRank ? h.guRank + '위' : ''}</p>
+    <div class="d-links"><a class="primary" href="https://www.data.go.kr/data/15001698/openapi.do" target="_blank" rel="noopener">건강보험심사평가원 원문 보기${ICON.external}</a></div>`;
+  detail.hidden = false;
+  setDetailOpen(true);
+  detail.scrollTop = 0;
+  const back = body.querySelector('#backGuBtn');
+  if (back) back.addEventListener('click', () => { if (state.selectedGu) renderGuHospCard(state.selectedGu); });
+}
+function guHospRowHtml(h, idx) {
+  const tel = telHrefOf(h.telno);
+  const missing = !h.inGenRankTop60;
+  return `<div class="gu-hosp-row" data-ykiho="${esc(h.ykiho)}">
+    <div class="gh-top">
+      <span class="gh-rank">${pad2(idx + 1)}</span>
+      <div class="gh-main"><button type="button" class="gh-name" data-extra-open="${esc(h.ykiho)}">${esc(shortHospLabel(h))}</button><span class="gu-badge ${missing ? 'missing' : 'ai'}">${esc(h.badge)}</span></div>
+      <div class="gh-spec"><b>${fmtInt(h.specialists)}</b><small>명</small></div>
+    </div>
+    <p class="gh-line">${esc(h.plainLine)}</p>
+    <div class="gh-actions">
+      ${tel ? `<a class="d-act" href="tel:${esc(tel)}" aria-label="${esc(shortHospLabel(h))} 전화 걸기">${ICON.phone}전화 걸기</a>` : ''}
+      <a class="d-act" href="${naverMapUrlOf(shortHospLabel(h), h.addr)}" target="_blank" rel="noopener" aria-label="${esc(shortHospLabel(h))} 길찾기">${ICON.directions}길찾기</a>
+      <button type="button" class="d-act" data-extra-open="${esc(h.ykiho)}">지도에서 보기</button>
+    </div>
+  </div>`;
+}
+function findExtraHospByYkiho(ykiho) {
+  const list = currentExtraList();
+  const hit = list.find((x) => x.h.ykiho === ykiho);
+  if (hit) return hit.h;
+  for (const gu of Object.keys((state.hospTop && state.hospTop.byGu) || {})) {
+    const h = state.hospTop.byGu[gu].find((x) => x.ykiho === ykiho);
+    if (h) return h;
+  }
+  for (const h of (state.hospTop && state.hospTop.missingTop20) || []) if (h.ykiho === ykiho) return h;
+  return null;
+}
+function renderGuHospCard(gu) {
+  const list = ((state.hospTop && state.hospTop.byGu && state.hospTop.byGu[gu]) || []);
+  const missingHere = ((state.hospTop && state.hospTop.missingTop20) || []).filter((h) => h.sgguCdNm === gu).length;
+  const detail = $('#detail'); const body = $('#detailBody');
+  body.innerHTML = `
+    <div class="d-top"><span class="d-chip">서울 25개 자치구</span><span class="d-chip kind">병원 · 심평원 실측</span>${missingHere ? `<span class="d-chip kind">AI 누락 ${missingHere}곳</span>` : ''}</div>
+    <h2 class="d-name">${esc(gu)} 우리 동네 진짜 큰 병원</h2>
+    <div class="d-district">서울 ${fmtInt((state.hospTop && state.hospTop.coverage && state.hospTop.coverage.seoulTotalCount) || 19968)}곳 중 ${esc(gu)} 전문의 수 상위 ${list.length}곳 · 건강보험심사평가원(15001698)</div>
+    <p class="gu-basis">AI 추천 60위(전국 214곳 중) 기준 — GenRank.com 측정 주 2026-12-27. AI 60위 안에 없어도 실제 전문의가 많은 병원을 전문의 수 순으로 보여 줍니다.</p>
+    <div class="gu-hosp-list">${list.map((h, i) => guHospRowHtml(h, i)).join('')}</div>
+    <p class="d-note">전문의 수 = 과목별 전문의(의과+치과+한방) 합, 값은 심평원 병원정보서비스 원문 그대로입니다. 상급종합·종합병원·병원만 집계했습니다.</p>
+    <div class="d-links"><a class="primary" href="https://www.data.go.kr/data/15001698/openapi.do" target="_blank" rel="noopener">건강보험심사평가원 원문 보기${ICON.external}</a></div>`;
+  detail.hidden = false;
+  setDetailOpen(true);
+  detail.scrollTop = 0;
+  body.querySelectorAll('[data-extra-open]').forEach((b) => b.addEventListener('click', () => {
+    const h = findExtraHospByYkiho(b.dataset.extraOpen);
+    if (h) selectExtraHospital(h);
+  }));
+}
+function selectExtraHospital(h) {
+  if (!h) return;
+  if (state.rankOpen) closeRankPanel();
+  if (state.category !== 'healthcare') setCategory('healthcare', { keepSelection: true, silent: true });
+  if (state.compareKeys) setCompareHighlight(null);
+  state.selectedKey = null;
+  state.selectedExtraKey = h.ykiho;
+  const d = districtByName.get(h.sgguCdNm);
+  state.selectedDistrictKey = d ? d.key : null;
+  hideSearch();
+  for (const L of extraLabels) L.el.classList.toggle('selected', L.h.ykiho === h.ykiho);
+  renderExtraHospDetail(h);
+  const [x, z] = project(h.lon, h.lat);
+  const baseTop = d ? d.topY : 24;
+  const focus = new THREE.Vector3(x, Math.max(140, baseTop + 240), z);
+  const dir = new THREE.Vector3(0.50, 0.60, 0.62).normalize();
+  flyToFramed(focus, 1750 * narrowDistanceScale(), dir, 0.55);
+  history.replaceState(null, '', '#healthcare');
+  stopTour(true);
+}
+function selectGuHospitals(gu) {
+  if (!state.hospTop) return;
+  if (state.rankOpen) closeRankPanel();
+  if (state.category !== 'healthcare') setCategory('healthcare', { keepSelection: true, silent: true });
+  state.selectedGu = gu || null;
+  state.selectedExtraKey = null;
+  if (state.selectedGu && state.showMissing) {
+    state.showMissing = false;
+    const mb = $('#missingBtn'); if (mb) { mb.classList.remove('active'); mb.setAttribute('aria-pressed', 'false'); }
+  }
+  if (state.compareKeys) setCompareHighlight(null);
+  const sel = $('#guSelect'); if (sel && sel.value !== (gu || '')) sel.value = gu || '';
+  rebuildHospExtras();
+  renderDiscoveryStrip();
+  if (state.selectedGu) {
+    const d = districtByName.get(state.selectedGu);
+    if (d) state.selectedDistrictKey = d.key;
+    renderGuHospCard(state.selectedGu);
+    if (d) {
+      const focus = new THREE.Vector3(d.x, Math.max(90, d.topY * 0.55 + 110), d.z);
+      const dir = new THREE.Vector3(0.50, 0.60, 0.62).normalize();
+      flyToFramed(focus, 2950 * narrowDistanceScale(), dir, 0.55);
+    }
+  } else {
+    state.selectedDistrictKey = null;
+    hideDetail();
+    history.replaceState(null, '', '#healthcare');
+  }
+}
+function toggleMissingTop20(force) {
+  if (!state.hospTop) return;
+  state.showMissing = typeof force === 'boolean' ? force : !state.showMissing;
+  if (state.category !== 'healthcare') setCategory('healthcare', { keepSelection: true, silent: true });
+  const btn = $('#missingBtn');
+  if (btn) { btn.classList.toggle('active', state.showMissing); btn.setAttribute('aria-pressed', state.showMissing ? 'true' : 'false'); }
+  state.selectedExtraKey = null;
+  if (state.showMissing && state.selectedGu) {
+    state.selectedGu = null;
+    state.selectedDistrictKey = null;
+    const sel = $('#guSelect'); if (sel) sel.value = '';
+    hideDetail();
+  }
+  rebuildHospExtras();
+  renderDiscoveryStrip();
+  if (state.showMissing) {
+    if (!state.selectedGu) hideDetail();
+    const view = tabView('healthcare');
+    flyTo(view.position, view.target, REDUCED_MOTION ? 0.01 : 0.45);
+    showToast(`AI가 빠뜨린 서울 대형병원 ${state.hospTop.missingTop20.length}곳을 지도에 표시합니다`);
+  } else {
+    showToast('AI 누락 병원 표시를 껐습니다');
+  }
+}
+function clearHospExtraModes() {
+  if (!state.selectedGu && !state.showMissing && !state.selectedExtraKey) return;
+  state.selectedGu = null; state.showMissing = false; state.selectedExtraKey = null;
+  const sel = $('#guSelect'); if (sel) sel.value = '';
+  const btn = $('#missingBtn'); if (btn) { btn.classList.remove('active'); btn.setAttribute('aria-pressed', 'false'); }
+  rebuildHospExtras();
+  renderDiscoveryStrip();
+}
+function refreshExtraHospUI() {
+  const picker = $('#hospPicker');
+  if (picker) picker.hidden = !(state.category === 'healthcare' && state.hospTop);
+  if (state.category !== 'healthcare') state.selectedExtraKey = null;
+  ensureHospExtraRuntime();
+  rebuildHospExtras();
+}
+function initHospExtras(hospTop) {
+  state.hospTop = hospTop || null;
+  const sel = $('#guSelect');
+  if (sel && state.hospTop) {
+    const gus = (state.hospTop.districts || []).map((d) => d.gu);
+    sel.innerHTML = `<option value="">25개 구 선택</option>` + gus.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+  }
+  ensureHospExtraRuntime();
+  const btn = $('#missingBtn');
+  if (btn) { btn.classList.toggle('active', !!state.showMissing); btn.setAttribute('aria-pressed', state.showMissing ? 'true' : 'false'); }
+}
+
+/* 탭별 카메라 홈 앵글 — 400ms 안에 짠 하고 방향이 바뀐다 */
+function tabView(catId) {
+  const copy = TAB_COPY[catId] || TAB_COPY.healthcare;
+  const v = copy.view || { az: 0, zoom: 1 };
+  const off = LANDING.position.clone().sub(LANDING.target);
+  off.applyAxisAngle(new THREE.Vector3(0, 1, 0), (v.az || 0) * DEG).multiplyScalar(v.zoom || 1);
+  return { target: LANDING.target.clone(), position: LANDING.target.clone().add(off) };
+}
+function flyToTabView(catId, dur = TAB_VIEW_MS / 1000) {
+  const v = tabView(catId || state.category);
+  flyTo(v.position, v.target, REDUCED_MOTION ? 0.01 : dur);
+}
+function updateTabChrome(catId, { animate = true } = {}) {
+  const copy = TAB_COPY[catId] || TAB_COPY.healthcare;
+  document.body.dataset.cat = catId;
+  const hl = $('#brandHeadline'); if (hl) hl.textContent = copy.headline;
+  const pp = $('#brandPurpose'); if (pp) pp.textContent = copy.purpose;
+  if (animate) {
+    const brand = document.querySelector('.brand');
+    if (brand) { brand.classList.remove('snap'); void brand.offsetWidth; brand.classList.add('snap'); }
+  }
+  const picker = $('#hospPicker');
+  if (picker) picker.hidden = !(catId === 'healthcare' && state.hospTop);
+}
+
+/* ================================================================== */
+/* 6c. 순위 목록 — 5개 탭 전체 서울 리스트 (AI 추천순 ↔ 공식 기록순)         */
+/* ================================================================== */
+function rankGapHtml(gap) {
+  if (gap == null) return '';
+  if (gap > 0) return `<em class="rr-gap up">▲${gap}</em>`;
+  if (gap < 0) return `<em class="rr-gap down">▼${-gap}</em>`;
+  return `<em class="rr-gap flat">—</em>`;
+}
+function rankPanelRows(catId, sort) {
+  const cat = state.cats[catId]; const wi = state.weekIndex; const off = state.officialByCat ? state.officialByCat[catId] : null;
+  if (!cat) return { main: [], extra: [], extraLabel: '', officialAvailable: false };
+  if (catId === 'healthcare') {
+    const base = cat.items.map((it) => {
+      const s = itemAt(it, wi) || { rank: it.rank, score: it.score };
+      const o = off && off.byKey[it.key];
+      return { type: 'item', item: it, key: it.key, name: it.name, district: it.district, kind: it.kind || 'hospital',
+        aiRank: s.rank, score: s.score,
+        official: o ? { value: o.value, unit: '명', metric: '전문의', officialRank: o.officialRank, gap: o.gap, clCdNm: (it.hira && it.hira.clCdNm) || '' } : null };
+    });
+    if (sort === 'official' && off) base.sort((a, b) => ((a.official && a.official.officialRank) || 999) - ((b.official && b.official.officialRank) || 999));
+    else base.sort((a, b) => (a.aiRank ?? 999) - (b.aiRank ?? 999));
+    const extra = ((state.hospTop && state.hospTop.missingTop20) || []).map((h) => ({
+      type: 'extra', h, key: h.ykiho, name: h.shortName, district: h.sgguCdNm, kind: 'hospital', aiRank: null, score: null,
+      official: { value: h.specialists, unit: '명', metric: '전문의', officialRank: h.seoulRank, gap: null, clCdNm: h.clCdNm, missing: true },
+    }));
+    extra.sort((a, b) => ((a.official.officialRank) || 999) - ((b.official.officialRank) || 999) || b.official.value - a.official.value);
+    return { main: base, extra, extraLabel: `AI 추천 60위 밖 · 서울 전문의 상위 ${extra.length}곳`, officialAvailable: !!off };
+  }
+  const rows = cat.items.map((it) => {
+    const s = itemAt(it, wi) || { rank: it.rank, score: it.score };
+    const o = off && off.byKey[it.key];
+    return { type: 'item', item: it, key: it.key, name: it.name, district: it.district, kind: it.kind,
+      aiRank: s.rank, score: s.score,
+      official: o ? { value: o.value, unit: (off.ds && off.ds.unit) || '', metric: (off.ds && (off.ds.metricShort || off.ds.metric)) || '공식', officialRank: o.officialRank, gap: o.gap } : null };
+  });
+  if (sort === 'official' && off) rows.sort((a, b) => ((a.official && a.official.officialRank) || 9999) - ((b.official && b.official.officialRank) || 9999) || (a.aiRank ?? 9999) - (b.aiRank ?? 9999));
+  else rows.sort((a, b) => (a.aiRank ?? 9999) - (b.aiRank ?? 9999));
+  return { main: rows, extra: [], extraLabel: '', officialAvailable: !!off };
+}
+function rankRowHtml(row, sort, hasOfficial) {
+  const o = row.official;
+  const isExtra = row.type === 'extra';
+  let rankTxt;
+  if (isExtra) rankTxt = '<span class="rr-rank missing">누락</span>';
+  else if (sort === 'official') rankTxt = `<span class="rr-rank">#${o && o.officialRank != null ? o.officialRank : '–'}</span>`;
+  else rankTxt = `<span class="rr-rank">#${row.aiRank != null ? row.aiRank : '–'}</span>`;
+  const badge = isExtra ? '<span class="rr-badge missing">AI 추천엔 없음</span>' : (!o ? '<span class="rr-badge none">공식 없음</span>' : '');
+  const meta = `<span class="rr-meta">${esc(row.district || '서울')}${badge}</span>`;
+  let aiLine = '';
+  if (row.aiRank != null) aiLine = `<span class="rr-ai">AI #${row.aiRank}${row.score != null ? ` · ${fmtScore(row.score)}점` : ''}</span>`;
+  else if (isExtra) aiLine = `<span class="rr-ai">AI 60위 밖</span>`;
+  const offLine = o
+    ? `<span class="rr-off">${isExtra ? `서울 ${o.officialRank}위 · ` : `${esc(o.metric)} `}${fmtInt(o.value)}${esc(o.unit || '')}${isExtra ? ` · ${esc(o.clCdNm || '')}` : rankGapHtml(o.gap)}</span>`
+    : '';
+  return `<button type="button" class="rank-row" data-rank-key="${esc(row.key)}" data-rank-type="${row.type}">${rankTxt}<span class="rr-main"><span class="rr-name">${esc(row.name)}</span>${meta}</span><span class="rr-right">${aiLine}${offLine}</span></button>`;
+}
+function renderRankPanel() {
+  if (!state.rankOpen) return;
+  const catId = state.category; const cat = state.cats && state.cats[catId]; if (!cat) return;
+  const off = state.officialByCat ? state.officialByCat[catId] : null;
+  const sort = state.rankSort === 'official' && off ? 'official' : 'ai';
+  state.rankSort = sort;
+  const rule = rankPanelRows(catId, sort);
+  const panel = $('#rankPanel'); if (!panel) return;
+  $('#rankChip').textContent = `${cat.label} · 순위 목록`;
+  $('#rankCount').textContent = `${rule.main.length + rule.extra.length}곳`;
+  $('#rankTitle').textContent = (TAB_COPY[catId] || TAB_COPY.healthcare).headline;
+  const wi = state.weekIndex; const week = state.weeks[wi] || cat.week_start;
+  $('#rankSub').textContent = `서울 매핑 ${cat.mappedCount}/${cat.rankingCount} · GenRank 측정 주 ${week} · ${sort === 'official' ? '공식 기록순' : 'AI 추천순'}`;
+  const sortWrap = $('#rankSort');
+  sortWrap.classList.toggle('hidden', !rule.officialAvailable);
+  sortWrap.querySelectorAll('button').forEach((b) => { const on = b.dataset.sort === sort; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+  let html = rule.main.map((r) => rankRowHtml(r, sort, rule.officialAvailable)).join('');
+  if (rule.extra.length) html += `<div class="rank-section">${esc(rule.extraLabel)}</div>` + rule.extra.map((r) => rankRowHtml(r, sort, rule.officialAvailable)).join('');
+  $('#rankList').innerHTML = html;
+  let foot;
+  if (catId === 'healthcare') {
+    foot = '공식 기록순 = 건강보험심사평가원 병원정보서비스(15001698) 전문의 수 · 서울 매핑 15곳 기준. AI 누락 14곳은 서울 전문의 상위 20곳 중 GenRank AI 추천 60위(전국 214곳 중) 밖 병원입니다. AI 추천 순위는 품질·판매 순위가 아닙니다.';
+  } else if (off) {
+    foot = `공식 수치: ${off.ds.publisher} — ${off.ds.source} (${off.ds.periodLabel}). 공식 수치가 없는 항목은 “공식 없음”으로 표기합니다. AI 추천 순위는 품질·판매 순위가 아닙니다.`;
+  } else {
+    foot = '공개 무인증 공식 수치 없음 — AI 추천 추세만 표시합니다. AI 추천 순위는 품질·판매 순위가 아닙니다.';
+  }
+  $('#rankFoot').textContent = foot;
+  $('#rankList').querySelectorAll('.rank-row').forEach((b) => b.addEventListener('click', () => openRankRow(b.dataset.rankKey, b.dataset.rankType)));
+}
+function openRankRow(key, type) {
+  if (type === 'extra') {
+    const h = findExtraHospByYkiho(key);
+    if (h) selectExtraHospital(h);
+    return;
+  }
+  const rt = catRuntime[state.category];
+  const it = rt && rt.itemByKey.get(key);
+  if (it) selectItem(it, { fly: true, source: 'rank-list' });
+}
+function openRankPanel() {
+  if (!state.loaded || !state.cats) return;
+  stopTour(true);
+  hideDetail();
+  state.rankOpen = true;
+  state.rankSort = (state.heightMode === 'official' && officialAvailable(state.category)) ? 'official' : 'ai';
+  const panel = $('#rankPanel'); if (panel) panel.hidden = false;
+  renderRankPanel();
+  const btn = $('#rankBtn'); if (btn) { btn.classList.add('active'); btn.setAttribute('aria-expanded', 'true'); }
+  setDetailOpen(true);
+  hideSearch();
+}
+function closeRankPanel() {
+  const panel = $('#rankPanel'); if (panel) panel.hidden = true;
+  state.rankOpen = false;
+  const btn = $('#rankBtn'); if (btn) { btn.classList.remove('active'); btn.setAttribute('aria-expanded', 'false'); }
+  setDetailOpen(!$('#detail').hidden);
+}
+function toggleRankPanel() { if (state.rankOpen) closeRankPanel(); else openRankPanel(); }
+function setRankSort(sort) {
+  if (sort === 'official' && !officialAvailable(state.category)) return;
+  if (sort === 'official' || sort === 'ai') {
+    if (state.heightMode !== sort) setHeightMode(sort);
+  }
+  state.rankSort = sort;
+  if (state.rankOpen) renderRankPanel();
 }
 
 /* 핀 라벨 */
@@ -1242,17 +1868,19 @@ const themeCur = {
   edgeColor: new THREE.Color(), edgeOpacity: 0.2,
   riverRim: new THREE.Color(), bridge: new THREE.Color(), bridgeLight: new THREE.Color(),
   rimColor: new THREE.Color(), rimStrength: 0.7, windowColor: new THREE.Color(), windowGlow: 1.5, windowDensity: 0.86,
+  roadColor: new THREE.Color(), parkColor: new THREE.Color(), gridStrength: 0.3, parkStrength: 0.5,
   exposure: 1.06, plateMappedMix: 0.34,
 };
 let themeTarget = THEME_DEFS.sunset;
-const COLOR_KEYS = ['zenith', 'mid', 'horizon', 'low', 'flat', 'sunDisc', 'sunHalo', 'sunColor', 'fogColor', 'waterDeep', 'waterMid', 'waterShallow', 'hemiSky', 'hemiGround', 'ambientColor', 'dirColor', 'ground', 'plateBase', 'plateTop', 'wall', 'edgeColor', 'riverRim', 'bridge', 'bridgeLight', 'rimColor', 'windowColor'];
-const SCALAR_KEYS = ['sunStrength', 'sunSize', 'fogDensity', 'hemiInt', 'ambientInt', 'dirInt', 'edgeOpacity', 'rimStrength', 'windowGlow', 'windowDensity', 'exposure', 'plateMappedMix'];
+const COLOR_KEYS = ['zenith', 'mid', 'horizon', 'low', 'flat', 'sunDisc', 'sunHalo', 'sunColor', 'fogColor', 'waterDeep', 'waterMid', 'waterShallow', 'hemiSky', 'hemiGround', 'ambientColor', 'dirColor', 'ground', 'plateBase', 'plateTop', 'wall', 'edgeColor', 'riverRim', 'bridge', 'bridgeLight', 'rimColor', 'windowColor', 'roadColor', 'parkColor'];
+const SCALAR_KEYS = ['sunStrength', 'sunSize', 'fogDensity', 'hemiInt', 'ambientInt', 'dirInt', 'edgeOpacity', 'rimStrength', 'windowGlow', 'windowDensity', 'gridStrength', 'parkStrength', 'exposure', 'plateMappedMix'];
 const THEME_COLOR_MAP = {
   zenith: 'skyZenith', mid: 'skyMid', horizon: 'skyHorizon', low: 'skyLow', flat: 'skyFlat', fogColor: 'fogColor',
   waterDeep: 'waterDeep', waterMid: 'waterMid', waterShallow: 'waterShallow', hemiSky: 'hemiSky', hemiGround: 'hemiGround',
   ambientColor: 'ambientColor', dirColor: 'dirColor', ground: 'ground', plateBase: 'plateBase', plateTop: 'plateTop',
   wall: 'wall', edgeColor: 'edgeColor', riverRim: 'riverRim', bridge: 'bridge', bridgeLight: 'bridgeLight',
   rimColor: 'rimColor', windowColor: 'windowColor', sunDisc: 'sunDisc', sunHalo: 'sunHalo', sunColor: 'sunColor',
+  roadColor: 'roadColor', parkColor: 'parkColor',
 };
 
 function setThemeCurFrom(t) {
@@ -1350,6 +1978,10 @@ function applyThemeAndFx(dt) {
   shared.winDensity.value = themeCur.windowDensity;
   shared.rimColor.value.copy(themeCur.rimColor);
   shared.rimStrength.value = fx.windows * themeCur.rimStrength;
+  shared.roadColor.value.copy(themeCur.roadColor);
+  shared.parkColor.value.copy(themeCur.parkColor);
+  shared.gridStrength.value = themeCur.gridStrength;
+  shared.parkStrength.value = themeCur.parkStrength;
 }
 
 /* ================================================================== */
@@ -1413,7 +2045,7 @@ function updateDistricts(dt) {
     const highlight = selectedHere || hoveredHere;
 
     const tint = themeCur.districtTints[d.tintIndex] || themeCur.plateTop;
-    _c1.copy(tint);
+    _c1.copy(tint).lerp(themeCur.plateTop, 0.24);
     if (mapped) _c1.lerp(accent, themeCur.plateMappedMix).multiplyScalar(1.05);
     if (highlight) _c1.lerp(accent, selectedHere ? 0.24 : 0.17).multiplyScalar(1.12);
     d.roofMat.color.lerp(_c1, kc);
@@ -1492,6 +2124,7 @@ function updateBeacons(dt) {
     // 가는 빛 핀 (모든 순위 지점)
     const missingOff = !!(off && offValNorm < 0);
     b.pin.scale.y = b.curH * 1.12 + 320 * (1 - (missingOff ? 0.75 * blend : 0));
+    if (b.hit) b.hit.scale.y = Math.max(b.curH + 110, 220);
     b.pin.position.y = 0;
     const mover = s && delta != null && Math.abs(delta) >= 2;
     const activeMover = mover && fx.spires > 0.02;
@@ -1514,6 +2147,7 @@ const _proj = new THREE.Vector3();
 let pinRects = [];
 function updateLabels() {
   pinRects = [];
+  if (state.category === 'healthcare' && (state.selectedGu || state.showMissing)) { for (const L of labels) L.el.style.display = 'none'; return; }
   if (!labels.length) return;
   const W = window.innerWidth, H = window.innerHeight;
   const bottomPad = W <= 560 ? 200 : 78;
@@ -1817,6 +2451,10 @@ function setHeightMode(mode, { silent = false } = {}) {
   updateLabelContent();
   updateAttribution();
   renderDiscoveryStrip();
+  if (state.rankOpen) {
+    state.rankSort = (mode === 'official' && officialAvailable(state.category)) ? 'official' : 'ai';
+    renderRankPanel();
+  }
   if (!silent) showToast(mode === 'official' ? '실제 공식 데이터 기준으로 높이를 다시 세웁니다' : 'AI 추천 점수 기준 높이로 돌아왔습니다');
 }
 
@@ -1941,6 +2579,22 @@ function renderDiscoveryStrip() {
   const cid = state.category;
   const off = state.officialByCat && state.officialByCat[cid];
   const odisc = state.discoveries && state.discoveries.official && state.discoveries.official[cid];
+  if (cid === 'healthcare' && state.hospTop && (state.showMissing || state.selectedGu)) {
+    if (state.selectedGu) {
+      const list = state.hospTop.byGu[state.selectedGu] || [];
+      const topNames = list.slice(0, 3).map((h) => `${h.shortName} ${fmtInt(h.specialists)}명`).join(' · ');
+      const miss = list.filter((h) => !h.inGenRankTop60).length;
+      el.innerHTML = `<div class="disc-line"><span class="disc-tag">${esc(state.selectedGu)}:</span> <span class="disc-text">${esc(topNames)}${list.length > 3 ? ' …' : ''} — ${miss ? `상위 ${list.length}곳 중 ${miss}곳이 AI 추천엔 없음` : '모두 GenRank AI 추천 60위 안'}</span></div>`
+        + `<div class="disc-src">서울 19,968곳 실측 · 심평원 전문의 수 기준 · GenRank AI 추천 60위(전국 214곳 중)</div>`;
+      el.hidden = false;
+      return;
+    }
+    const ms = state.hospTop.missingTop20 || [];
+    el.innerHTML = `<div class="disc-line"><span class="disc-tag">AI 누락:</span> <span class="disc-text">서울 전문의 상위 20곳 중 ${ms.length}곳이 GenRank 60위 밖 — ${esc(ms.slice(0, 3).map((h) => `${h.shortName} ${fmtInt(h.specialists)}명`).join(' · '))} …</span></div>`
+      + `<div class="disc-src">기준: GenRank AI 추천 60위(전국 214곳 중) · 출처: 건강보험심사평가원</div>`;
+    el.hidden = false;
+    return;
+  }
   if (cid !== 'healthcare' && odisc) {
     const none = !!odisc.none;
     const src = none
@@ -2463,6 +3117,8 @@ function hideDetail() {
   setDetailOpen(false);
   state.selectedKey = null;
   state.selectedDistrictKey = null;
+  state.selectedExtraKey = null;
+  for (const L of extraLabels) L.el.classList.remove('selected');
   if (state.compareKeys) setCompareHighlight(null);
   updateLabelContent();
 }
@@ -2572,6 +3228,8 @@ function renderOfficialCompareDetail(catId) {
 function openHeroComparison() {
   if (!state.loaded) return;
   stopTour(true);
+  if (state.rankOpen) closeRankPanel();
+  clearHospExtraModes();
   const cid = state.category;
   if (cid === 'healthcare') {
     if (state.category !== 'healthcare') setCategory('healthcare', { silent: true });
@@ -2686,6 +3344,8 @@ function flyToItem(item) {
 
 function selectItem(item, { fly = true, source = 'ui', updateHash = true } = {}) {
   if (!item) return;
+  if (state.rankOpen) closeRankPanel();
+  clearHospExtraModes();
   if (state.compareKeys) setCompareHighlight(null);
   if (state.category !== item._catId) {
     const owner = CAT_ORDER.find((cid) => catRuntime[cid].itemByKey.has(item.key));
@@ -2736,7 +3396,7 @@ function setCategory(catId, { keepSelection = false, silent = false } = {}) {
     state.selectedDistrictKey = null;
     if (state.compareKeys) setCompareHighlight(null);
     $('#detail').hidden = true;
-    setDetailOpen(false);
+    if (!state.rankOpen) setDetailOpen(false);
     history.replaceState(null, '', `#${catId}`);
   }
   /* 공식 수치가 없는 탭(쇼핑)으로 오면 AI 추천 높이로 돌아간다 */
@@ -2745,11 +3405,20 @@ function setCategory(catId, { keepSelection = false, silent = false } = {}) {
     startMorph(0);
   }
   rebuildLabels();
+  updateTabChrome(catId, { animate: !silent });
   updateAttribution();
   renderDiscoveryStrip();
   renderHeroDiscovery();
   updateLabelContent();
   updateMorphUI();
+  refreshExtraHospUI();
+  if (state.rankOpen) {
+    const canOff = officialAvailable(catId);
+    state.rankSort = (state.heightMode === 'official' && canOff) ? 'official' : 'ai';
+    const rp = $('#rankPanel'); if (rp) rp.hidden = false;
+    renderRankPanel();
+    setDetailOpen(true);
+  }
   if (!silent) hideSearch();
 }
 
@@ -3046,23 +3715,50 @@ const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 let pointerDown = null;
 
+function nearestBeaconAtScreen(clientX, clientY, maxPx, rect) {
+  const rt = catRuntime[state.category];
+  let best = null, bestD = maxPx;
+  const check = (x, topY, curH, z, payload) => {
+    _proj.set(x, topY + curH + 20, z).project(camera);
+    if (_proj.z <= -1 || _proj.z >= 1) return;
+    const sx = rect.left + (_proj.x * 0.5 + 0.5) * rect.width;
+    const sy = rect.top + (-_proj.y * 0.5 + 0.5) * rect.height;
+    const d = Math.hypot(sx - clientX, sy - clientY);
+    if (d < bestD) { bestD = d; best = payload; }
+  };
+  if (rt) for (const b of rt.beacons) check(b.x, b.district.topY, b.curH, b.z, { type: 'item', item: b.item });
+  if (hospExtraRoot && hospExtraRoot.visible) for (const b of extraBeacons) check(b.x, b.district.topY, b.curH, b.z, { type: 'extraHosp', hosp: b.h });
+  return best;
+}
 function pickAt(clientX, clientY) {
   const rect = renderer.domElement.getBoundingClientRect();
   pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
   pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   raycaster.setFromCamera(pointerNDC, camera);
   const rt = catRuntime[state.category];
-  const targets = [...districtHitMeshes];
-  if (rt) for (const b of rt.beacons) targets.push(b.body);
-  const hits = raycaster.intersectObjects(targets, false);
-  if (!hits.length) return null;
-  const hit = hits[0];
-  if (hit.object.userData.beaconKey) {
-    const item = rt?.itemByKey.get(hit.object.userData.beaconKey);
-    if (item) return { type: 'item', item };
+  // 1순위: 마커(비콘) — 넉넉한 투명 히트 실린더부터 먼저 레이캐스트
+  const beaconTargets = [];
+  if (rt) for (const b of rt.beacons) beaconTargets.push(b.hit || b.body);
+  if (hospExtraRoot && hospExtraRoot.visible) for (const b of extraBeacons) beaconTargets.push(b.hit || b.body);
+  const bhits = raycaster.intersectObjects(beaconTargets, false);
+  if (bhits.length) {
+    const hit = bhits[0];
+    if (hit.object.userData.extraHospYkiho) {
+      const b = extraBeacons.find((x) => x.h.ykiho === hit.object.userData.extraHospYkiho);
+      if (b) return { type: 'extraHosp', hosp: b.h };
+    }
+    if (hit.object.userData.beaconKey) {
+      const item = rt?.itemByKey.get(hit.object.userData.beaconKey);
+      if (item) return { type: 'item', item };
+    }
   }
-  if (hit.object.userData.districtKey) {
-    const d = districtByKey.get(hit.object.userData.districtKey);
+  // 2순위: 화면상 가장 가까운 마커(24px 반경) — 위에서 볼 때 얇은 기둥이 점으로 보여도 잡힌다
+  const near = nearestBeaconAtScreen(clientX, clientY, 24, rect);
+  if (near) return near;
+  // 3순위: 그다음에야 자치구 바닥 플레이트
+  const dhits = raycaster.intersectObjects(districtHitMeshes, false);
+  if (dhits.length) {
+    const d = districtByKey.get(dhits[0].object.userData.districtKey);
     if (d) return { type: 'district', district: d };
   }
   return null;
@@ -3076,6 +3772,8 @@ function pinAt(clientX, clientY) {
     if (r.width <= 0 || r.height <= 0) continue;
     if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) return L.item;
   }
+  const eh = extraPinAt(clientX, clientY);
+  if (eh) return { __extraHosp: eh };
   return null;
 }
 function districtLabelAt(clientX, clientY) {
@@ -3096,15 +3794,20 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const dx = e.clientX - pointerDown.x, dy = e.clientY - pointerDown.y;
   const dt = performance.now() - pointerDown.t;
   pointerDown = null;
-  if (Math.hypot(dx, dy) > 7 || dt > 600) return;
+  if (Math.hypot(dx, dy) > 12 || dt > 600) return;
   if (e.button !== undefined && e.button !== 0) return;
   const pinItem = pinAt(e.clientX, e.clientY);
-  if (pinItem) { selectItem(pinItem, { fly: true, source: 'label' }); return; }
+  if (pinItem) {
+    if (pinItem.__extraHosp) selectExtraHospital(pinItem.__extraHosp);
+    else selectItem(pinItem, { fly: true, source: 'label' });
+    return;
+  }
   const labelD = districtLabelAt(e.clientX, e.clientY);
   if (labelD) { selectDistrict(labelD); return; }
   const pick = pickAt(e.clientX, e.clientY);
   if (!pick) return;
   if (pick.type === 'item') selectItem(pick.item, { fly: true, source: 'raycast' });
+  else if (pick.type === 'extraHosp') selectExtraHospital(pick.hosp);
   else if (pick.type === 'district') selectDistrict(pick.district);
 });
 controls.addEventListener('start', () => { camTween = null; stopTour(true); });
@@ -3120,11 +3823,18 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   const pick = (pinItem || labelD) ? null : pickAt(e.clientX, e.clientY);
   renderer.domElement.style.cursor = (pinItem || labelD || pick) ? 'pointer' : '';
   let hk = null;
-  if (pinItem) { const d = pinItem.district ? districtByName.get(pinItem.district) : null; hk = d ? d.key : null; }
+  if (pinItem) {
+    if (pinItem.__extraHosp) {
+      const d = districtByName.get(pinItem.__extraHosp.sgguCdNm); hk = d ? d.key : null;
+    } else {
+      const d = pinItem.district ? districtByName.get(pinItem.district) : null; hk = d ? d.key : null;
+    }
+  }
   else if (labelD) hk = labelD.key;
   else if (pick) {
     const d = pick.type === 'district' ? pick.district
-      : (pick.type === 'item' && pick.item.district ? districtByName.get(pick.item.district) : null);
+      : (pick.type === 'extraHosp' ? districtByName.get(pick.hosp.sgguCdNm)
+      : (pick.type === 'item' && pick.item.district ? districtByName.get(pick.item.district) : null));
     hk = d ? d.key : null;
   }
   state.hoverDistrictKey = hk;
@@ -3166,7 +3876,7 @@ function buildTabs() {
     stopTour(true);
     if (state.category === b.dataset.cat) return;
     setCategory(b.dataset.cat);
-    flyTo(LANDING.position, LANDING.target, 1.05);
+    flyToTabView(b.dataset.cat);
   }));
 }
 
@@ -3179,8 +3889,13 @@ function wireUI() {
   }));
   $('#resetViewBtn')?.addEventListener('click', () => {
     stopTour(true);
-    flyTo(LANDING.position, LANDING.target, 1.05);
+    flyToTabView(state.category);
   });
+  $('#guSelect')?.addEventListener('change', (e) => selectGuHospitals(e.target.value || null));
+  $('#missingBtn')?.addEventListener('click', () => toggleMissingTop20());
+  $('#rankBtn')?.addEventListener('click', toggleRankPanel);
+  $('#rankClose')?.addEventListener('click', closeRankPanel);
+  $('#rankSort')?.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setRankSort(b.dataset.sort)));
   $('#heroDiscovery')?.addEventListener('click', openHeroComparison);
   $('#morphSwitch')?.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setHeightMode(b.dataset.mode)));
   $('#quizBtn')?.addEventListener('click', () => openQuiz());
@@ -3215,6 +3930,7 @@ function wireUI() {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (state.quiz) { closeQuiz(); return; }
+      if (state.rankOpen) { closeRankPanel(); return; }
       setDrawer(false); hideSearch(); if (state.tour) stopTour();
     }
     if (state.quiz) return;
@@ -3550,7 +4266,9 @@ function animate(now) {
     clampControlsTarget();
     updateDistricts(dt);
     updateBeacons(dt);
+    updateHospExtras(dt);
     updateLabels();
+    updateExtraLabels();
     updateDistrictLabels();
   }
   renderer.render(scene, camera);
@@ -3611,11 +4329,12 @@ async function boot() {
   buildTogglesUI();
   wireUI();
   try {
-    const [districtsRes, riverRes, loaded, officialExtra] = await Promise.all([
+    const [districtsRes, riverRes, loaded, officialExtra, hospTop] = await Promise.all([
       fetch('./data/seoul_districts.geojson', { cache: 'no-cache' }),
       fetch('./data/hanriver.json', { cache: 'no-cache' }),
       loadStaticData(),
       fetch('./data/seoul_official_extra.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('./data/seoul_hira_top_by_gu.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]);
     const genrank = loaded.genrank;
     const hira = loaded.hira;
@@ -3638,6 +4357,7 @@ async function boot() {
     buildRiver(river);
     buildCityBuildings();
     initCategoryRuntime(genrank);
+    initHospExtras(hospTop);
     ALL_ITEMS = allItems();
 
     buildTabs();
@@ -3658,9 +4378,12 @@ async function boot() {
     setTimeout(() => { const l = $('#loading'); if (l) l.remove(); }, 800);
     if (bootHash && bootHash !== '#' + state.category) applyHash(bootHash);
 
-    const snap = (n = 160) => { for (let i = 0; i < n; i++) { lerpTheme(0.1); applyThemeAndFx(0.1); updateDistricts(0.1); updateBeacons(0.1); updateLabels(); updateDistrictLabels(); } };
-    window.__seoul = { state, camera, controls, catRuntime, districts, districtByName, guLabels, themeCur, themeTarget, fx, CAT_VISUAL, snap, flyTo, flyToItem, flyToFramed, solveFramedView, selectItem, selectDistrict, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, shareUrl, toggleSaved, renderDiscoveryStrip, renderHeroDiscovery, renderDetail, openHeroComparison, setCompareHighlight, drawShareCardCanvas, downloadShareCard, updateDistrictLabels, updateLabels, isFlying: () => !!camTween, getNavMode: () => navMode, applyNavMode, SEOUL_BOUNDS, SAVED: () => SAVED, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE,
+    const snap = (n = 160) => { for (let i = 0; i < n; i++) { lerpTheme(0.1); applyThemeAndFx(0.1); updateDistricts(0.1); updateBeacons(0.1); updateHospExtras(0.1); updateLabels(); updateExtraLabels(); updateDistrictLabels(); } };
+    window.__seoul = { state, camera, controls, catRuntime, districts, districtByName, guLabels, themeCur, themeTarget, fx, CAT_VISUAL, TAB_COPY, snap, flyTo, flyToItem, flyToFramed, solveFramedView, tabView, flyToTabView, selectItem, selectDistrict, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, shareUrl, toggleSaved, renderDiscoveryStrip, renderHeroDiscovery, renderDetail, openHeroComparison, setCompareHighlight, drawShareCardCanvas, downloadShareCard, updateDistrictLabels, updateLabels, isFlying: () => !!camTween, getNavMode: () => navMode, applyNavMode, SEOUL_BOUNDS, SAVED: () => SAVED, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE,
       buildOfficialRuntime, officialAvailable, officialBannerHtml, updateMorphUI, setHeightMode, morphBlend, morphRunning, renderOfficialCompareDetail, officialCardHtml,
+      selectGuHospitals, toggleMissingTop20, selectExtraHospital, renderGuHospCard, renderExtraHospDetail, rebuildHospExtras, updateTabChrome, refreshExtraHospUI,
+      rankPanelRows, renderRankPanel, openRankPanel, closeRankPanel, toggleRankPanel, setRankSort,
+      getExtraBeacons: () => extraBeacons, getExtraLabels: () => extraLabels, getHospTop: () => state.hospTop,
       openQuiz, closeQuiz, answerQuiz, advanceQuiz, buildQuizQuestions, drawQuizCardCanvas, downloadQuizCard, getQuiz: () => state.quiz };
     console.info('[AI가 그린 서울] ready', {
       dataSource: loaded.source,

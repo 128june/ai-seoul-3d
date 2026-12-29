@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>AI가 그린 서울 — AI 추천 팩트체크: 서울 병원·장소 AI 순위 vs 공식 데이터 | GenRank.com × 심평원</title>
-<meta name="description" content="AI가 추천한 서울 병원·장소는 실제 공식 데이터와 맞을까? GenRank.com AI 추천 순위(병원·주거·쇼핑·문화·관광)를 건강보험심사평가원 병원정보서비스(15001698) 공식 전문의·총 의사 수와 서울 25개 자치구 3D 지도에서 나란히 대조하는 팩트체크 도구. 측정 주 2026-12-27 · 8주 타임랩스 · 출처: GenRank.com · 건강보험심사평가원. AI 추천 순위는 품질·판매 순위가 아닙니다.">
+<title>AI가 그린 서울 — AI 추천 팩트체크: AI 추천에 없는 서울까지, 실제 기록으로 봅니다 | GenRank.com × 심평원</title>
+<meta name="description" content="AI 추천에 없는 서울까지, 실제 기록으로 봅니다. GenRank.com AI 추천 순위(병원·주거·쇼핑·문화·관광)를 건강보험심사평가원 병원정보서비스(15001698) 공식 전문의·총 의사 수와 서울 25개 자치구 3D 지도에서 나란히 대조하는 팩트체크 도구. 측정 주 2026-12-27 · 8주 타임랩스 · 출처: GenRank.com · 건강보험심사평가원. AI 추천 순위는 품질·판매 순위가 아닙니다.">
 <meta name="theme-color" content="#101322">
 <link rel="canonical" href="https://128june.github.io/ai-seoul-3d/">
-<meta property="og:title" content="AI가 그린 서울 — AI 추천 팩트체크: 서울 병원·장소, 실제 공식 데이터와 맞을까?">
-<meta property="og:description" content="GenRank.com AI 추천 병원 순위를 건강보험심사평가원 공식 전문의 수와 3D 서울 지도에서 대조 — 4~6위 합 60명 = 1위(1,135명)의 5.3%. 출처: GenRank.com · 건강보험심사평가원">
+<meta property="og:title" content="AI가 그린 서울 — AI 추천 팩트체크: AI 추천에 없는 서울까지, 실제 기록으로 봅니다">
+<meta property="og:description" content="AI 추천에 없는 서울까지, 실제 기록으로 봅니다 — GenRank.com AI 추천 병원 순위를 건강보험심사평가원 공식 전문의 수와 3D 서울 지도에서 대조. 4~6위 합 60명 = 1위(1,135명)의 5.3%. 출처: GenRank.com · 건강보험심사평가원">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://128june.github.io/ai-seoul-3d/">
 <meta property="og:image" content="https://128june.github.io/ai-seoul-3d/screenshots/seoul_sunset_landing.png">
@@ -16,8 +16,8 @@
 <meta property="og:image:height" content="900">
 <meta property="og:image:alt" content="AI가 그린 서울 — 노을 진 한강 위로 GenRank AI 순위 빛의 탑이 솟은 3D 서울 디오라마">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="AI가 그린 서울 — AI 추천 팩트체크: 서울 병원·장소, 공식 데이터와 맞을까?">
-<meta name="twitter:description" content="AI 추천 서울 병원 순위 vs 심평원 공식 전문의 수 — 4~6위 합 60명 = 1위(1,135명)의 5.3%를 3D 서울 지도에서 대조. 출처: GenRank.com · 건강보험심사평가원">
+<meta name="twitter:title" content="AI가 그린 서울 — AI 추천 팩트체크: AI 추천에 없는 서울까지, 실제 기록으로 봅니다">
+<meta name="twitter:description" content="AI 추천에 없는 서울까지, 실제 기록으로 봅니다 — GenRank AI 추천 서울 병원 순위 vs 심평원 공식 전문의 수, 4~6위 합 60명 = 1위(1,135명)의 5.3%를 3D 서울 지도에서 대조. 출처: GenRank.com · 건강보험심사평가원">
 <meta name="twitter:image" content="https://128june.github.io/ai-seoul-3d/screenshots/seoul_sunset_landing.png">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -35,13 +35,14 @@
 <div id="scene-container" aria-label="서울 3D 지도" role="img"></div>
 <div id="district-labels"></div>
 <div id="labels"></div>
+<div id="extra-labels"></div>
 
 <!-- 상단 좌: 에디토리얼 타이포그래피 -->
 <div class="brand">
   <p class="brand-eyebrow">AI 추천 팩트체크</p>
   <h1>AI가 그린 서울</h1>
-  <p class="brand-sub">AI가 추천한 서울 병원·장소, 실제 공식 데이터와 맞을까?</p>
-  <p class="brand-meta"><span class="brand-dot"></span>GenRank.com AI 추천 순위 × 건강보험심사평가원 공식 데이터</p>
+  <p class="brand-sub" id="brandHeadline">아플 때 우리 동네 진짜 큰 병원</p>
+  <p class="brand-meta"><span class="brand-dot"></span><span id="brandPurpose">구 선택 → 실제 전문의 상위 병원 + 전화·길찾기 · AI가 빠뜨린 대형병원 14곳</span></p>
 </div>
 
 <!-- 상단 좌: 타이틀 바로 아래 · 교차 데이터 발견 콜아웃 -->
@@ -85,6 +86,11 @@
     <span class="morph-src" id="morphSrc"></span>
   </div>
   <div class="morph-banner" id="morphBanner" role="status" aria-live="polite" hidden></div>
+  <div class="hosp-picker" id="hospPicker" hidden>
+    <span class="hp-label"><span class="hp-dot" aria-hidden="true"></span>우리 동네 큰 병원</span>
+    <select id="guSelect" class="hp-select" aria-label="서울 자치구 선택 — 우리 동네 진짜 큰 병원"></select>
+    <button type="button" class="hp-miss-btn" id="missingBtn" aria-pressed="false" title="GenRank AI 추천 60위(전국 214곳 중)에 없는 서울 대형병원 14곳을 지도에 표시"><span class="hp-miss-dot" aria-hidden="true"></span><span class="lbl-long">AI가 빠뜨린 병원 14곳</span><span class="lbl-short">AI 누락 14</span></button>
+  </div>
   <div class="discovery" id="discovery" aria-live="polite" hidden></div>
   <div class="search-pop" id="searchPop" hidden>
     <input type="search" id="searchInput" placeholder="내 동네 찾기 — 관악구 · 경복궁 · 서울아산병원" autocomplete="off" aria-label="내 동네 찾기 검색">
@@ -104,6 +110,10 @@
     <button type="button" class="dock-icon" id="searchBtn" aria-label="내 동네 찾기" title="내 동네 찾기">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4.2-4.2"></path></svg>
     </button>
+    <button type="button" class="rank-btn" id="rankBtn" aria-label="순위 목록" aria-expanded="false" title="현재 탭 순위 목록 — AI 추천순 / 공식 기록순">
+      <svg class="ic" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1.1" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1.1" fill="currentColor" stroke="none"/></svg>
+      <span class="rank-lbl">순위 목록</span>
+    </button>
   </div>
 </div>
 
@@ -111,6 +121,21 @@
   <button type="button" class="detail-close" id="detailClose" aria-label="닫기"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <button type="button" class="detail-expand" id="detailExpand" aria-label="상세 카드 크게 보기" aria-pressed="false" title="크게 보기"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
   <div id="detailBody"></div>
+</aside>
+
+<aside class="rank-panel glass" id="rankPanel" hidden aria-live="polite" aria-label="순위 목록">
+  <button type="button" class="detail-close" id="rankClose" aria-label="순위 목록 닫기"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div class="rank-head">
+    <div class="rh-top"><span class="d-chip" id="rankChip">병원 · 순위 목록</span><span class="rh-count" id="rankCount"></span></div>
+    <h2 class="rank-title" id="rankTitle"></h2>
+    <p class="rank-sub" id="rankSub"></p>
+    <div class="rank-sort" id="rankSort" role="group" aria-label="정렬">
+      <button type="button" data-sort="ai">AI 추천순</button>
+      <button type="button" data-sort="official">공식 기록순</button>
+    </div>
+  </div>
+  <div class="rank-list" id="rankList"></div>
+  <p class="rank-foot" id="rankFoot"></p>
 </aside>
 
 <aside class="drawer glass" id="drawer" aria-hidden="true">
