@@ -29,7 +29,7 @@ const CAT_VISUAL = {
 const TAB_COPY = {
   healthcare: {
     headline: '아플 때 우리 동네 진짜 큰 병원',
-    purpose: '구 선택 → 실제 전문의 상위 병원 + 전화·길찾기 · AI가 빠뜨린 대형병원 14곳',
+    purpose: '3D 서울 25개 구 전체 · 구 선택 → 실제 전문의 상위 병원 + 전화·길찾기 · AI가 빠뜨린 대형병원 14곳',
     view: { az: 0, zoom: 1.0 },
   },
   realestate: {
@@ -57,26 +57,28 @@ const TAB_VIEW_MS = 430;
 
 const THEME_DEFS = {
   sunset: {
-    skyZenith: '#080b2a', skyMid: '#30286a', skyHorizon: '#ff7f55', skyLow: '#ffbc75', skyFlat: '#221d46',
-    sunDisc: '#ffc46f', sunHalo: '#ff6c45', sunColor: '#ffa65c',
-    sunAz: 292, sunEl: 3.9, sunStrength: 0.98, sunSize: 0.029,
-    fogColor: '#cf8d7c', fogDensity: 0.000010,
-    waterDeep: '#0a1030', waterMid: '#3a2a60', waterShallow: '#ff9a6a',
-    hemiSky: '#6b7fe0', hemiGround: '#1a1838', hemiInt: 0.95,
-    ambientColor: '#3d55b8', ambientInt: 0.80,
-    dirColor: '#ff9a52', dirInt: 2.95,
-    ground: '#0a1028', plateBase: '#111a3c', plateTop: '#232e5c', wall: '#1a2248',
+    /* 골든아워 — 보라·남색 네온 대신 웜 채러콜·슬레이트·테라코타·샴페인골드 건축 팔레트 */
+    skyZenith: '#161c2e', skyMid: '#3c3140', skyHorizon: '#f08a55', skyLow: '#ffd08a', skyFlat: '#2a2530',
+    sunDisc: '#ffe0a0', sunHalo: '#ff8c55', sunColor: '#ffb06a',
+    /* 해는 서쪽(좌상단) 하늘에 보이도록 서북서 방위 — 3D 빛은 서쪽에서 동쪽으로 */
+    sunAz: 340, sunEl: 4.6, sunStrength: 1.0, sunSize: 0.030,
+    fogColor: '#df9b74', fogDensity: 0.000011,
+    waterDeep: '#141b2b', waterMid: '#4a3a3c', waterShallow: '#ffb57a',
+    hemiSky: '#9aa0c0', hemiGround: '#2b2520', hemiInt: 0.92,
+    ambientColor: '#6f6880', ambientInt: 0.62,
+    dirColor: '#ffab6b', dirInt: 3.15,
+    ground: '#15171f', plateBase: '#1b1f2a', plateTop: '#2b2f3b', wall: '#232733',
     plateMappedMix: 0.075,
-    // 25개 자치구 구분 틴트 — 인접 구가 서로 다른 5색(은은한 건축 톤)
-    districtTints: ['#213b8c', '#4a3ca6', '#1c569e', '#5c3aa2', '#1c608c'],
-    tintMix: 0.5,
-    edgeColor: '#a9beff', edgeOpacity: 0.42,
-    riverRim: '#ffd3a2', bridge: '#222a50', bridgeLight: '#ffd3a2',
-    windowColor: '#ff9f4f', windowGlow: 1.55, windowDensity: 0.9,
-    rimColor: '#ff9c6c', rimStrength: 0.72,
-    roadColor: '#ffd9b8', parkColor: '#1f6b5e', gridStrength: 0.30, parkStrength: 0.50,
-    exposure: 1.04,
-    buildingColors: ['#2a3260', '#343c6e', '#3c3d74', '#252d59', '#44417b', '#2f3968'],
+    // 25개 자치구 구분 틴트 — 인접 구가 서로 다른 5색(테라코타·슬레이트·샴페인·올리브 브론즈·더스티 로즈)
+    districtTints: ['#7a4034', '#434c5e', '#75603d', '#4b5439', '#6a4a3c'],
+    tintMix: 0.52,
+    edgeColor: '#f2d6a8', edgeOpacity: 0.52,
+    riverRim: '#ffd3a0', bridge: '#2c2a2e', bridgeLight: '#ffcf9a',
+    windowColor: '#ffbf72', windowGlow: 1.55, windowDensity: 0.9,
+    rimColor: '#ffb07e', rimStrength: 0.78,
+    roadColor: '#ecd0ad', parkColor: '#4a6248', gridStrength: 0.26, parkStrength: 0.42,
+    exposure: 1.06,
+    buildingColors: ['#34302e', '#3f3833', '#4a3f35', '#2b303b', '#54463b', '#3a3742'],
   },
   day: {
     skyZenith: '#1a5bb5', skyMid: '#6bb5ee', skyHorizon: '#dff1ff', skyLow: '#f8fcff', skyFlat: '#a6cef0',
@@ -110,7 +112,7 @@ const THEME_DEFS = {
     dirColor: '#9bb6ff', dirInt: 1.3,
     ground: '#050b1a', plateBase: '#0f1730', plateTop: '#1c2850', wall: '#141d3c',
     plateMappedMix: 0.12,
-    districtTints: ['#142c68', '#2b46b0', '#16508f', '#4438aa', '#125a8e'],
+    districtTints: ['#142a52', '#243f6e', '#174558', '#3a3f5e', '#12495a'],
     tintMix: 0.58,
     edgeColor: '#7cc4ff', edgeOpacity: 0.55,
     riverRim: '#8fd9ff', bridge: '#1a2446', bridgeLight: '#a8e0ff',
@@ -197,7 +199,7 @@ const state = {
   category: 'healthcare', theme: 'sunset',
   toggles: Object.fromEntries(TOGGLE_DEFS.map((t) => [t.id, true])),
   selectedKey: null, selectedDistrictKey: null, hoverDistrictKey: null, compareKeys: null, playing: false, tour: null, loaded: false,
-  dataSource: null, fallbackReason: null, discoveries: null,
+  dataSource: null, fallbackReason: null, showFallbackStatus: false, discoveries: null,
   heightMode: 'ai', official: null, officialByCat: {}, morph: { from: 0, to: 0, t0: -1e9, dur: 0 }, quiz: null,
   hospTop: null, selectedGu: null, showMissing: false, selectedExtraKey: null,
   rankOpen: false, rankSort: 'ai',
@@ -253,11 +255,12 @@ container.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2('#cf8d7c', 0.000022);
 
-const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 8, 320000);
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 8, 320000);
 const LANDING = {
-  /* 정북 방향(true compass): 서울 남쪽(+Z)에서 북쪽(-Z)을 바라보는 46° 부감 — 서→동으로 흐르는 한강과 25개 구 */
-  target: new THREE.Vector3(0, 120, 0),
-  position: new THREE.Vector3(0, 25634, 24661),
+  /* 정북 방향(true compass): 서울 남쪽(+Z)에서 북쪽(-Z)을 바라보는 16.8° 부감 —
+   * 상단 프레임 안에 노을 하늘·수평선과 해가 들어오고, 한강 윤슬·건물 높이가 입체적으로 보인다. */
+  target: new THREE.Vector3(0, 160, -400),
+  position: new THREE.Vector3(0, 9300, 30000),
 };
 camera.position.copy(LANDING.position);
 
@@ -551,7 +554,7 @@ function makeBuildingMaterial() {
         // 지붕 상면 — 낮은 노을빛에서도 검게 죽지 않게 구 틴트 기준으로 부드럽게 들뜨다
         float topMask = smoothstep(0.55, 0.9, sN.y);
         if (topMask > 0.01) {
-          vec3 roofTone = diffuseColor.rgb * 0.95 + vec3(0.042, 0.054, 0.080);
+          vec3 roofTone = diffuseColor.rgb * 0.95 + vec3(0.058, 0.045, 0.032);
           totalEmissiveRadiance += roofTone * topMask;
         }`);
   };
@@ -1070,14 +1073,31 @@ const lmGeo = {
   sphere: new THREE.SphereGeometry(1, 12, 8),
   half: new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
   torus: new THREE.TorusGeometry(1, 0.12, 8, 24).rotateX(Math.PI / 2),
+  ring: new THREE.RingGeometry(0.84, 1.0, 40).rotateX(-Math.PI / 2),
 };
+/* 랜드마크 전용 웜 건축 재질 — 건물 큐브(채러콜·슬레이트)와 구분되는 샴페인골드·테라코타·아이보리 */
 const lmMat = {
-  glass: new THREE.MeshStandardMaterial({ color: '#7fa8e8', emissive: '#2f5aa8', emissiveIntensity: 0.55, roughness: 0.22, metalness: 0.55 }),
-  stone: new THREE.MeshStandardMaterial({ color: '#b3b1aa', roughness: 0.9, metalness: 0.04 }),
-  tile: new THREE.MeshStandardMaterial({ color: '#27314e', roughness: 0.65, metalness: 0.12 }),
-  metal: new THREE.MeshStandardMaterial({ color: '#a9c0e0', emissive: '#3a5c9a', emissiveIntensity: 0.30, roughness: 0.3, metalness: 0.72 }),
-  gold: new THREE.MeshStandardMaterial({ color: '#ffd17a', emissive: '#c98a2a', emissiveIntensity: 0.55, roughness: 0.32, metalness: 0.55 }),
-  green: new THREE.MeshStandardMaterial({ color: '#2e7a5c', emissive: '#174a38', emissiveIntensity: 0.32, roughness: 0.85, metalness: 0.02 }),
+  glass: new THREE.MeshStandardMaterial({ color: '#f2c48a', emissive: '#9a5a1e', emissiveIntensity: 0.58, roughness: 0.26, metalness: 0.50 }),
+  stone: new THREE.MeshStandardMaterial({ color: '#ecd9b8', emissive: '#5c4322', emissiveIntensity: 0.18, roughness: 0.82, metalness: 0.05 }),
+  tile: new THREE.MeshStandardMaterial({ color: '#b9573d', emissive: '#5e2112', emissiveIntensity: 0.36, roughness: 0.60, metalness: 0.12 }),
+  metal: new THREE.MeshStandardMaterial({ color: '#e8bb80', emissive: '#8a5a22', emissiveIntensity: 0.42, roughness: 0.28, metalness: 0.72 }),
+  gold: new THREE.MeshStandardMaterial({ color: '#ffe0a0', emissive: '#d18a24', emissiveIntensity: 0.85, roughness: 0.30, metalness: 0.55 }),
+  green: new THREE.MeshStandardMaterial({ color: '#6b7d4a', emissive: '#2e3a1a', emissiveIntensity: 0.22, roughness: 0.88, metalness: 0.02 }),
+  trim: new THREE.MeshStandardMaterial({ color: '#ffe6b4', emissive: '#ffb24a', emissiveIntensity: 0.92, roughness: 0.35, metalness: 0.42 }),
+  glow: new THREE.MeshBasicMaterial({ color: '#ffd28a', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+};
+for (const m of Object.values(lmMat)) { if (m.emissive) m.userData.baseEmissive = m.emissiveIntensity; }
+/* 아이코닉 실루엣(궁궐·DDP·타워·코엑스 등)은 살짝 키우고 바닥에 샴페인 골드 링을 두른다. */
+const LM_KIND_SCALE = {
+  palace: 1.14, gate: 1.20, fortgate: 1.18, ddp: 1.24, cityhall: 1.14, tv: 1.16, tower: 1.0,
+  museum: 1.14, boxhall: 1.12, stepped: 1.04, goldprism: 1.06, dome: 1.10, ring: 1.08, soccer: 1.08,
+  coneHall: 1.22, twin: 1.04, cluster: 1.04, pavilion: 1.30, hanok: 1.22, hut: 1.32, beacon: 1.30,
+  manor: 1.18, spire: 1.18, market: 1.08, islands: 1.20, gateSculpture: 1.22, wall: 1.16, greenhouse: 1.12,
+  park: 1.04, rock: 0.78,
+};
+const LM_RING_RADIUS = {
+  palace: 122, gate: 70, fortgate: 66, ddp: 112, cityhall: 86, tv: 100, tower: 64, museum: 130,
+  boxhall: 140, stepped: 80, goldprism: 62, dome: 94, ring: 122, soccer: 128, coneHall: 90, twin: 96,
 };
 function lmAdd(g, geo, mat, x, y, z, sx, sy, sz, ry = 0, rz = 0) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.y = ry; m.rotation.z = rz;
@@ -1281,7 +1301,14 @@ function makeLandmark(kind, s, shadow) {
     default:
       lmAdd(g, B, gl, 0, 0, 0, 40, 120, 40);
   }
-  g.scale.setScalar(1.55 * q);
+  g.scale.setScalar(1.85 * q * (LM_KIND_SCALE[kind] || 1));
+  /* 아이코닉 랜드마크 바닥 강조 링 — 노을빛 샴페인 골드, 건물 큐브와 즉시 구분 */
+  const ringR = LM_RING_RADIUS[kind];
+  if (ringR) {
+    const ring = new THREE.Mesh(lmGeo.ring, lmMat.glow);
+    ring.position.y = 2.2; ring.scale.set(ringR, 1, ringR); ring.renderOrder = 3;
+    ring.castShadow = false; ring.receiveShadow = false; g.add(ring);
+  }
   if (shadow) g.children.forEach((m) => { if (m.scale.y > 120) m.castShadow = true; });
   return g;
 }
@@ -2214,6 +2241,13 @@ function applyThemeAndFx(dt) {
   riverRimMat.opacity = 0.52 * Math.max(0.35, themeCur.sunStrength);
   bridgeDeckMat.color.copy(themeCur.bridge);
   bridgeLightMat.color.copy(themeCur.bridgeLight);
+
+  // 랜드마크 웜 하이라이트 — 낮에는 은은하게, 밤에는 조금 더 밝게
+  const lmK = state.theme === 'day' ? 0.35 : (state.theme === 'night' ? 1.15 : 1.0);
+  for (const m of Object.values(lmMat)) {
+    if (m.userData && typeof m.userData.baseEmissive === 'number') m.emissiveIntensity = m.userData.baseEmissive * lmK;
+  }
+  lmMat.glow.opacity = state.theme === 'day' ? 0.22 : (state.theme === 'night' ? 0.62 : 0.52);
 
   shared.winGlow.value = themeCur.windowGlow * fx.windows;
   shared.winColor.value.copy(themeCur.windowColor);
@@ -3671,20 +3705,30 @@ function updateAttribution() {
   const wi = state.weekIndex;
   const week = state.weeks[wi] || cat.week_start;
   const isLatest = wi === state.weeks.length - 1;
-  let html = `<b>출처: GenRank.com</b> · 측정 주 ${esc(week)}${isLatest ? '' : ' (히스토리)'} · 전국 기준<span class="sep">·</span><a href="${esc(cat.url)}" target="_blank" rel="noopener">${esc(cat.key)}</a><br>서울 매핑 ${cat.mappedCount}/${cat.rankingCount}곳`;
-  if (state.category === 'healthcare') html += `<span class="sep">·</span><b>출처: 건강보험심사평가원</b> (15001698)`;
+  /* 좌하단 출처는 한 줄 마이크로 표기 — 전체 상세(원문 링크·매핑 수·면책·폴백 상태)는 title 로.*/
+  let short = `<b>출처: GenRank.com</b> · 심평원`;
+  let full = `출처: GenRank.com · 측정 주 ${week}${isLatest ? '' : ' (히스토리)'} · 전국 기준 · ${cat.key} · 서울 매핑 ${cat.mappedCount}/${cat.rankingCount}곳 · 출처: 건강보험심사평가원 병원정보서비스(15001698) · AI 추천 순위는 품질·판매 순위가 아닙니다.`;
+  if (state.category === 'healthcare') { /* default */ }
   else if (state.officialByCat && state.officialByCat[state.category]) {
     const ods = state.officialByCat[state.category].ds;
-    html += `<span class="sep">·</span><b>출처: ${esc(ods.publisher)}</b> ${esc(ods.periodLabel)}`;
+    short = state.category === 'realestate'
+      ? `<b>출처: GenRank.com</b> · 행안부 인구`
+      : `<b>출처: GenRank.com</b> · 문체부 입장객`;
+    full = `출처: GenRank.com · 측정 주 ${week}${isLatest ? '' : ' (히스토리)'} · 전국 기준 · ${cat.key} · 서울 매핑 ${cat.mappedCount}/${cat.rankingCount}곳 · 출처: ${ods.publisher}(${ods.source}, ${ods.periodLabel}) · AI 추천 순위는 품질·판매 순위가 아닙니다.`;
   } else if (state.category === 'shopping') {
-    html += `<span class="sep">·</span>공개 공식 수치 없음 — AI 추천 추세만`;
+    short = `<b>출처: GenRank.com</b> · 공식 수치 없음`;
+    full = `출처: GenRank.com · 측정 주 ${week}${isLatest ? '' : ' (히스토리)'} · 전국 기준 · ${cat.key} · 서울 매핑 ${cat.mappedCount}/${cat.rankingCount}곳 · 공개 공식 수치 없음 — AI 추천 추세만 · AI 추천 순위는 품질·판매 순위가 아닙니다.`;
   }
-  html += `<br>AI 추천 순위는 품질·판매 순위가 아닙니다.`;
-  if (state.dataSource === 'local-snapshot') {
+  short += ` · ${esc(shortDate(week))}`;
+  let html = short;
+  if (state.dataSource === 'local-snapshot' && state.showFallbackStatus) {
     const gen = state.data && state.data.generated_at ? String(state.data.generated_at).slice(0, 10) : '';
-    html += `<span class="data-status">실시간 API에 연결하지 못해 내장 스냅샷${gen ? `(${esc(gen)} 수집)` : ''}을 표시 중입니다</span>`;
+    html += `<span class="data-status" title="실시간 API에 연결하지 못해 내장 스냅샷${gen ? `(${gen} 수집)` : ''}을 표시 중입니다">내장 스냅샷</span>`;
+    full += ` 실시간 API에 연결하지 못해 내장 스냅샷${gen ? `(${gen} 수집)` : ''}을 표시 중입니다.`;
   }
-  $('#attribution').innerHTML = html;
+  const el = $('#attribution');
+  el.innerHTML = html;
+  el.title = full;
 }
 
 function updateTimelineUI() {
@@ -4182,8 +4226,12 @@ function wireUI() {
   });
   window.addEventListener('resize', onResize);
   window.addEventListener('hashchange', () => { if (state.loaded) applyHash(location.hash); });
-  setTimeout(() => $('#hint')?.classList.add('dim'), 6000);
-  const firstPointer = () => { $('#hint')?.classList.add('dim'); window.removeEventListener('pointerdown', firstPointer); };
+  setTimeout(() => $('#hint')?.classList.add('dim'), 12000);
+  $('#hintClose')?.addEventListener('click', (e) => { e.stopPropagation(); $('#hint')?.classList.add('dim'); });
+  const firstPointer = (e) => {
+    if (e.target && e.target.closest && e.target.closest('#hint')) return;
+    $('#hint')?.classList.add('dim'); window.removeEventListener('pointerdown', firstPointer);
+  };
   window.addEventListener('pointerdown', firstPointer);
 }
 
@@ -4521,12 +4569,14 @@ function animate(now) {
 /* 19. 부트                                                             */
 /* ================================================================== */
 /* ctrl-j 공개 캐시 API (읽기 전용) — 같은 도구 경로(/tools/ai-seoul-3d/)면 상대 경로,
- * GitHub Pages 등 외부 호스팅이면 ctrl-j.xyz 절대 주소로 부른다. 2.5초 안에 응답이 없으면
- * 로컬 ./data/*.json 스냅샷으로 조용히 폴백해 첫 화면이 늦어지지 않게 한다. */
+ * GitHub Pages 등 외부 호스팅이면 ctrl-j.xyz 절대 주소로 부른다. 5초 안에 응답이 없으면
+ * 로컬 ./data/*.json 스냅샷으로 조용히 폴백해 첫 화면이 늦어지지 않게 한다.
+ * 폴백 안내 배지('내장 스냅샷')는 느린 첫 로드·탭 전환 중 깜빡이지 않도록,
+ * 백그라운드 재확인(6초 뒤, 최대 5초 대기)까지 실패했을 때만 조용히 표시한다. */
 const CTRLJ_API_BASE = location.pathname.startsWith('/tools/ai-seoul-3d/')
   ? './api'
   : 'https://ctrl-j.xyz/tools/ai-seoul-3d/api';
-const API_TIMEOUT_MS = 2500;
+const API_TIMEOUT_MS = 5000;
 
 async function fetchJsonTimeout(url, ms) {
   const ac = new AbortController();
@@ -4542,7 +4592,7 @@ async function fetchJsonTimeout(url, ms) {
 
 async function loadStaticData() {
   let apiError = null;
-  // 1) ctrl-j 캐시 API 먼저 시도 (최대 2.5초)
+  // 1) ctrl-j 캐시 API 먼저 시도 (최대 5초)
   try {
     const snap = await fetchJsonTimeout(`${CTRLJ_API_BASE}/snapshot`, API_TIMEOUT_MS);
     const g = snap && snap.genrank;
@@ -4566,6 +4616,25 @@ async function loadStaticData() {
     if (hiraRes.ok) hira = await hiraRes.json();
   } catch (_) { /* 심평원 스냅샷은 없어도 3D 는 동작한다 */ }
   return { genrank, hira, source: 'local-snapshot', fallbackReason: apiError || 'api-unavailable' };
+}
+
+/* 로컬 스냅샷으로 폴백한 뒤 — 느린 첫 로드에 배너가 번쩍이지 않도록 잠시 뒤 백그라운드로
+ * API 가용성을 한 번 더 확인한다. 그때도 닿지 않으면 그제서야 출처 줄에 '내장 스냅샷'을 표시. */
+function scheduleFallbackStatusProbe(delayMs = 6000) {
+  setTimeout(async () => {
+    try {
+      const snap = await fetchJsonTimeout(`${CTRLJ_API_BASE}/snapshot`, API_TIMEOUT_MS);
+      const g = snap && snap.genrank;
+      if (g && g.categories && CAT_ORDER.every((cid) => g.categories[cid])) {
+        console.info('[AI가 그린 서울] ctrl-j API 지연 응답 확인 — 내장 스냅샷 유지, 폴백 안내는 표시하지 않음');
+        return;
+      }
+    } catch (_) { /* 아래에서 상태 표시 */ }
+    if (state.dataSource === 'local-snapshot') {
+      state.showFallbackStatus = true;
+      updateAttribution();
+    }
+  }, delayMs);
 }
 
 async function boot() {
@@ -4592,6 +4661,7 @@ async function boot() {
     state.weekIndex = state.weeks.length - 1;
     state.dataSource = loaded.source;
     state.fallbackReason = loaded.fallbackReason || null;
+    state.showFallbackStatus = false;
     state.officialByCat = buildOfficialRuntime();
     state.discoveries = computeDiscoveries(genrank);
     for (const cid of CAT_ORDER) for (const it of state.cats[cid].items) it._catId = cid;
@@ -4618,6 +4688,7 @@ async function boot() {
       lerpTheme(0.1); applyThemeAndFx(0.1); updateDistricts(0.1); updateBeacons(0.1);
     }
     state.loaded = true;
+    if (loaded.source === 'local-snapshot') scheduleFallbackStatusProbe();
     $('#loading').classList.add('done');
     setTimeout(() => { const l = $('#loading'); if (l) l.remove(); }, 800);
     if (bootHash && bootHash !== '#' + state.category) applyHash(bootHash);
