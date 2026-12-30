@@ -1555,7 +1555,9 @@ function ensureHospExtraRuntime() {
   for (const kind of ['missing', 'top']) {
     const col = new THREE.Color(HOSP_EXTRA_COLORS[kind]);
     mats[kind] = {
-      body: new THREE.MeshStandardMaterial({ color: col.clone().lerp(new THREE.Color('#12182e'), 0.42), emissive: col.clone(), emissiveIntensity: 0.92, roughness: 0.26, metalness: 0.45 }),
+      body: kind === 'missing'
+        ? new THREE.MeshStandardMaterial({ color: col.clone(), emissive: col.clone(), emissiveIntensity: 0.55, roughness: 0.4, metalness: 0.1, transparent: true, opacity: 0.34, depthWrite: false })
+        : new THREE.MeshStandardMaterial({ color: col.clone().lerp(new THREE.Color('#12182e'), 0.42), emissive: col.clone(), emissiveIntensity: 0.92, roughness: 0.26, metalness: 0.45 }),
       crystal: new THREE.MeshBasicMaterial({ color: col.clone().lerp(new THREE.Color('#ffffff'), 0.5) }),
       halo: new THREE.MeshBasicMaterial({ color: col.clone(), transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false }),
     };
@@ -1608,6 +1610,16 @@ function rebuildHospExtras() {
     const pin = new THREE.Mesh(pinGeo, pinMat);
     pin.scale.y = extraHospHeight(h) * 1.12 + 320;
     g.add(pin);
+    if (kind === 'missing') {
+      /* 유령 표현 — 점선 링으로 'AI 추천에 없는 것'임을 읽히게 한다 */
+      const pts = [];
+      for (let i = 0; i <= 48; i++) { const t = (i / 48) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(t) * 66, 3, Math.sin(t) * 66)); }
+      const ringLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineDashedMaterial({ color: new THREE.Color(HOSP_EXTRA_COLORS.missing), dashSize: 16, gapSize: 12, transparent: true, opacity: 0.95 }));
+      ringLine.computeLineDistances();
+      g.add(ringLine);
+    }
     hospExtraRoot.add(g);
     const b = { h, kind, group: g, body, crystal, halo, pin, pinMat, x, z, district: d, curH: extraHospHeight(h) };
     const hit = new THREE.Mesh(beaconHitGeo, beaconHitMat);
@@ -1781,6 +1793,23 @@ function findExtraHospByYkiho(ykiho) {
   for (const h of (state.hospTop && state.hospTop.missingTop20) || []) if (h.ykiho === ykiho) return h;
   return null;
 }
+
+/* 반사실 비교 — AI 추천만 믿었다면 vs 공식 기록으로 보면 (선택 구 실측 계산) */
+function counterfactualHtml(gu, list) {
+  if (!list || !list.length) return '';
+  const officialTop = list[0];
+  const aiInGu = list.filter((h) => h.inGenRankTop60).sort((x, y) => (x.genrankRank ?? 999) - (y.genrankRank ?? 999))[0];
+  let line;
+  if (!aiInGu) {
+    line = `AI 추천만 보고 찾았다면 ${esc(gu)} 병원은 추천 60위 안에 없어 보이지도 않았습니다. 공식 기록으로 보면 ${esc(shortHospLabel(officialTop))} 전문의 ${fmtInt(officialTop.specialists)}명이 이 구에서 가장 큽니다.`;
+  } else if (aiInGu.ykiho === officialTop.ykiho) {
+    line = `이 구는 AI 추천과 공식 기록이 일치합니다 — ${esc(shortHospLabel(officialTop))} 전문의 ${fmtInt(officialTop.specialists)}명, AI ${aiInGu.genrankRank}위.`;
+  } else {
+    const mult = aiInGu.specialists ? (officialTop.specialists / aiInGu.specialists).toFixed(1) : '—';
+    line = `AI 추천만 보고 갔다면 ${esc(shortHospLabel(aiInGu))}(AI ${aiInGu.genrankRank}위 · 전문의 ${fmtInt(aiInGu.specialists)}명), 공식 기록으로 보면 ${esc(shortHospLabel(officialTop))} 전문의 ${fmtInt(officialTop.specialists)}명 — ${mult}배 차이입니다.`;
+  }
+  return `<div class="counterfactual"><span class="cf-tag">AI만 믿었다면</span><p>${line}</p></div>`;
+}
 function renderGuHospCard(gu) {
   const list = ((state.hospTop && state.hospTop.byGu && state.hospTop.byGu[gu]) || []);
   const missingHere = ((state.hospTop && state.hospTop.missingTop20) || []).filter((h) => h.sgguCdNm === gu).length;
@@ -1789,6 +1818,7 @@ function renderGuHospCard(gu) {
     <div class="d-top"><span class="d-chip">서울 25개 자치구</span><span class="d-chip kind">병원 · 심평원 실측</span>${missingHere ? `<span class="d-chip kind">AI 누락 ${missingHere}곳</span>` : ''}</div>
     <h2 class="d-name">${esc(gu)} 우리 동네 진짜 큰 병원</h2>
     <div class="d-district">서울 ${fmtInt((state.hospTop && state.hospTop.coverage && state.hospTop.coverage.seoulTotalCount) || 19968)}곳 중 ${esc(gu)} 전문의 수 상위 ${list.length}곳 · 건강보험심사평가원(15001698)</div>
+    ${counterfactualHtml(gu, list)}
     <p class="gu-basis">AI 추천 60위(전국 214곳 중) 기준 — GenRank.com 측정 주 2026-12-27. AI 60위 안에 없어도 실제 전문의가 많은 병원을 전문의 수 순으로 보여 줍니다.</p>
     <div class="gu-hosp-list">${list.map((h, i) => guHospRowHtml(h, i)).join('')}</div>
     <p class="d-note">전문의 수 = 과목별 전문의(의과+치과+한방) 합, 값은 심평원 병원정보서비스 원문 그대로입니다. 상급종합·종합병원·병원만 집계했습니다.</p>
@@ -1850,6 +1880,18 @@ function selectGuHospitals(gu) {
     history.replaceState(null, '', '#healthcare');
   }
 }
+
+/* 누락 모드 — 기존 AI 추천 항목을 흐려 '빠뜨린 것'이 주인공이 되게 한다 */
+function applyMissingDim() {
+  const on = !!state.showMissing && state.category === 'healthcare';
+  document.body.classList.toggle('missing-mode', on);
+  const rt = catRuntime.healthcare;
+  if (!rt) return;
+  rt.bodyMat.transparent = on; rt.bodyMat.opacity = on ? 0.28 : 1; rt.bodyMat.needsUpdate = true;
+  rt.crystalMat.transparent = on; rt.crystalMat.opacity = on ? 0.3 : 1; rt.crystalMat.needsUpdate = true;
+  rt.haloMat.opacity = on ? 0.05 : 0.17;
+  for (const b of rt.beacons) if (b.pinMat) b.pinMat.opacity = on ? 0.12 : 0.42;
+}
 function toggleMissingTop20(force) {
   if (!state.hospTop) return;
   state.showMissing = typeof force === 'boolean' ? force : !state.showMissing;
@@ -1864,12 +1906,13 @@ function toggleMissingTop20(force) {
     hideDetail();
   }
   rebuildHospExtras();
+  applyMissingDim();
   renderDiscoveryStrip();
   if (state.showMissing) {
     if (!state.selectedGu) hideDetail();
     const view = tabView('healthcare');
     flyTo(view.position, view.target, REDUCED_MOTION ? 0.01 : 0.45);
-    showToast(`AI가 빠뜨린 서울 대형병원 ${state.hospTop.missingTop20.length}곳을 지도에 표시합니다`);
+    showToast(`AI가 빠뜨린 서울 — 추천에 없는 대형병원 ${state.hospTop.missingTop20.length}곳이 유령처럼 나타납니다`);
   } else {
     showToast('AI 누락 병원 표시를 껐습니다');
   }
@@ -1880,6 +1923,7 @@ function clearHospExtraModes() {
   const sel = $('#guSelect'); if (sel) sel.value = '';
   const btn = $('#missingBtn'); if (btn) { btn.classList.remove('active'); btn.setAttribute('aria-pressed', 'false'); }
   rebuildHospExtras();
+  applyMissingDim();
   renderDiscoveryStrip();
 }
 function refreshExtraHospUI() {
@@ -2919,6 +2963,112 @@ function renderDiscoveryStrip() {
   el.hidden = false;
 }
 
+
+/* AI 추천 신뢰도 성적표 — 카테고리별 감사 결과를 등급 하나로 압축한다.
+ * 산출식(화면에 병기): 신뢰도 = 100 − 누락 감점(최대 50) − 순위 괴리 감점(최대 50)
+ *  · 누락 감점 = 50 × (공식 상위권 중 AI 추천 60위 밖 비율) — 병원은 서울 전문의 상위 20곳 기준 실측.
+ *    다른 카테고리는 공식 상위권 누락을 셀 수 없어 0으로 두고 대조 범위를 근거에 명시한다.
+ *  · 괴리 감점 = 50 × min(1, 평균 |AI 순위 − 공식 순위| / 30) — 공식 대조 항목 실측.
+ * 공식 수치가 없는 쇼핑은 채점 불가로 정직하게 표기한다. 모든 수치는 데이터에서 계산한다. */
+function auditGrade(cid) {
+  const cat = state.cats && state.cats[cid];
+  const off = state.officialByCat && state.officialByCat[cid];
+  if (!cat) return null;
+  if (!off || !off.rows || !off.rows.length) {
+    return { cid, label: cat.label, grade: null, score: null,
+      basis: '채점 불가 — 공개된 공식 수치가 없어 AI 추세만 표시합니다',
+      formula: '공식 기록이 있어야 감사할 수 있습니다' };
+  }
+  const gaps = off.rows.map((r) => Math.abs((r.aiRank ?? r.officialRank) - r.officialRank));
+  const meanGap = gaps.reduce((x, y) => x + y, 0) / gaps.length;
+  const gapPenalty = 50 * Math.min(1, meanGap / 30);
+  let missingPenalty = 0, missingTxt = '';
+  if (cid === 'healthcare' && state.hospTop && state.hospTop.missingTop20) {
+    const miss = state.hospTop.missingTop20.length;
+    missingPenalty = 50 * (miss / 20);
+    const d = state.discoveries && state.discoveries.healthcare;
+    missingTxt = `서울 전문의 상위 20곳 중 ${miss}곳 누락` + (d ? ` · AI 4~6위 전문의 합 ${fmtInt(d.sum46)}명 = 1위 ${fmtInt(d.topSpec)}명의 ${d.pct}%` : '');
+  }
+  const score = Math.max(0, Math.round(100 - missingPenalty - gapPenalty));
+  const grade = score >= 85 ? 'A' : score >= 70 ? 'B' : score >= 55 ? 'C' : score >= 40 ? 'D' : 'F';
+  const scopeTxt = cid === 'healthcare'
+    ? `서울 매핑 ${off.matched}곳 대조`
+    : `공식 대조 ${off.matched}곳뿐 (서울 매핑 ${cat.items.length}곳 중)`;
+  const basis = [missingTxt, `평균 순위 괴리 ${meanGap.toFixed(1)}계단`, scopeTxt].filter(Boolean).join(' · ');
+  const formula = `신뢰도 ${score} = 100 − 누락 감점 ${missingPenalty.toFixed(0)} − 괴리 감점 ${gapPenalty.toFixed(0)} (평균 괴리 ${meanGap.toFixed(1)}계단) · 측정 주 ${cat.week_start}`;
+  return { cid, label: cat.label, grade, score, basis, formula, meanGap, missingPenalty, gapPenalty, matched: off.matched };
+}
+function renderAuditStrip() {
+  const el = $('#auditStrip');
+  if (!el) return;
+  const a = auditGrade(state.category);
+  if (!a) { el.hidden = true; el.innerHTML = ''; return; }
+  if (!a.grade) {
+    el.innerHTML = `<span class="audit-grade none" aria-hidden="true">—</span><span class="audit-main"><b>${esc(a.label)} AI 추천 신뢰도 · 채점 불가</b><span>${esc(a.basis)}</span></span>`;
+  } else {
+    el.innerHTML = `<span class="audit-grade g${a.grade}" aria-hidden="true">${a.grade}</span>`
+      + `<span class="audit-main"><b>${esc(a.label)} AI 추천 신뢰도 ${a.grade} · ${a.score}점</b><span>${esc(a.basis)}</span><span class="audit-formula">${esc(a.formula)}</span></span>`
+      + `<button type="button" class="audit-card-btn" id="auditCardBtn" title="신뢰도 성적표 공유 카드 PNG 저장">성적표 카드</button>`;
+    const btn = el.querySelector('#auditCardBtn');
+    if (btn) btn.addEventListener('click', () => downloadAuditCard(state.category));
+  }
+  el.hidden = false;
+}
+function drawAuditCardCanvas(cid) {
+  const a = auditGrade(cid);
+  const cat = state.cats[cid] || {};
+  const W = 1080, H = 1080, P = 72;
+  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#0c1024'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#ff6579'; c.fillRect(0, 0, W, 10);
+  c.textBaseline = 'middle'; c.textAlign = 'left';
+  c.font = '800 26px ' + SHARE_FONT;
+  const eyebrow = 'AI 추천 신뢰도 성적표';
+  const ew = c.measureText(eyebrow).width + 36;
+  c.fillStyle = '#ffb469'; _cardRoundRect(c, P, 58, ew, 46, 23); c.fill();
+  c.fillStyle = '#2a1307'; c.fillText(eyebrow, P + 18, 82);
+  c.fillStyle = 'rgba(253,244,233,.78)'; c.font = '800 28px ' + SHARE_FONT; c.textAlign = 'right';
+  c.fillText('AI가 그린 서울', W - P, 82);
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  c.fillStyle = '#fdf4e9'; c.font = '850 76px ' + SHARE_FONT;
+  c.fillText(`${a.label} AI 추천`, P, 220);
+  c.fillStyle = a.grade === 'D' || a.grade === 'F' ? '#ff8d9c' : '#5ce3b6';
+  c.font = '850 340px ' + SHARE_FONT;
+  c.fillText(a.grade || '—', P, 580);
+  c.fillStyle = '#fdf4e9'; c.font = '850 92px ' + SHARE_FONT;
+  c.fillText(a.score != null ? `${a.score}점` : '채점 불가', P + 300, 520);
+  c.fillStyle = 'rgba(253,240,226,.72)'; c.font = '700 30px ' + SHARE_FONT;
+  c.fillText('공식 기록으로 감사한 결과', P + 302, 572);
+  let y = 660;
+  c.fillStyle = '#fdf4e9'; c.font = '800 36px ' + SHARE_FONT;
+  for (const ln of _cardWrap(c, a.basis, W - P * 2).slice(0, 3)) { c.fillText(ln, P, y); y += 50; }
+  y += 10;
+  c.fillStyle = 'rgba(253,240,226,.62)'; c.font = '600 25px ' + SHARE_FONT;
+  for (const ln of _cardWrap(c, a.formula, W - P * 2).slice(0, 2)) { c.fillText(ln, P, y); y += 36; }
+  c.fillStyle = 'rgba(255,255,255,.16)'; c.fillRect(P, 1000, W - P * 2, 2);
+  c.font = '800 24px ' + SHARE_FONT; c.fillStyle = '#fdf4e9';
+  c.fillText('출처: GenRank.com · 공공데이터 공식 기록', P, 1036);
+  c.textAlign = 'right'; c.fillStyle = '#ffb469'; c.fillText('ctrl-j.xyz/tools/ai-seoul-3d', W - P, 1036);
+  c.textAlign = 'left'; c.font = '600 19px ' + SHARE_FONT; c.fillStyle = 'rgba(253,240,226,.55)';
+  c.fillText(`측정 주 ${cat.week_start || ''} · AI 추천 순위는 품질·판매 순위가 아닙니다.`, P, 1068);
+  return canvas;
+}
+async function downloadAuditCard(cid) {
+  try {
+    if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (_) { /* 폴백 */ } }
+    const canvas = drawAuditCardCanvas(cid);
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+    if (!blob) throw new Error('toBlob failed');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `ai-seoul-audit-${cid}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast('신뢰도 성적표 카드를 저장했습니다');
+  } catch (e) { showToast('성적표 카드를 만들지 못했습니다. 잠시 후 다시 시도해 주세요'); }
+}
+
 /* 상단 좌 타이틀 아래 — 첫 화면에서 1초 안에 보이는 교차 발견 콜아웃 (병원 + 공식 데이터가 있는 탭) */
 function renderHeroDiscovery() {
   const el = $('#heroDiscovery');
@@ -2930,6 +3080,7 @@ function renderHeroDiscovery() {
   if (origin && cat) origin.href = genrankCategoryUrl(cat);
   const cta = $('#missingCta');
   if (cta) cta.hidden = cid !== 'healthcare';
+  renderAuditStrip();
   const fresh = $('#heroFresh');
   if (fresh && cat) fresh.textContent = `측정 주 ${cat.week_start} · 매주 갱신`;
   if (cid === 'healthcare') {
@@ -4736,7 +4887,7 @@ async function boot() {
     if (bootHash && bootHash !== '#' + state.category) applyHash(bootHash);
 
     const snap = (n = 160) => { for (let i = 0; i < n; i++) { lerpTheme(0.1); applyThemeAndFx(0.1); updateDistricts(0.1); updateBeacons(0.1); updateHospExtras(0.1); updateLabels(); updateExtraLabels(); updateDistrictLabels(); } };
-    window.__seoul = { state, camera, controls, catRuntime, districts, districtByName, guLabels, themeCur, themeTarget, fx, CAT_VISUAL, TAB_COPY, snap, flyTo, flyToItem, flyToFramed, solveFramedView, tabView, flyToTabView, selectItem, selectDistrict, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, shareUrl, toggleSaved, renderDiscoveryStrip, renderHeroDiscovery, renderDetail, openHeroComparison, setCompareHighlight, drawShareCardCanvas, downloadShareCard, updateDistrictLabels, updateLabels, isFlying: () => !!camTween, getNavMode: () => navMode, applyNavMode, SEOUL_BOUNDS, SAVED: () => SAVED, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE,
+    window.__seoul = { state, camera, controls, catRuntime, districts, districtByName, guLabels, themeCur, themeTarget, fx, CAT_VISUAL, TAB_COPY, snap, flyTo, flyToItem, flyToFramed, solveFramedView, tabView, flyToTabView, selectItem, selectDistrict, setCategory, setWeekIndex, setTheme, setToggle, setDrawer, applyHash, openSearch, shareUrl, toggleSaved, renderDiscoveryStrip, renderHeroDiscovery, renderDetail, openHeroComparison, setCompareHighlight, drawShareCardCanvas, downloadShareCard, auditGrade, renderAuditStrip, drawAuditCardCanvas, toggleMissingTop20, applyMissingDim, updateDistrictLabels, updateLabels, isFlying: () => !!camTween, getNavMode: () => navMode, applyNavMode, SEOUL_BOUNDS, SAVED: () => SAVED, LANDING, skyUniforms, waterUniforms, renderer, scene, THREE,
       buildOfficialRuntime, officialAvailable, officialBannerHtml, updateMorphUI, setHeightMode, morphBlend, morphRunning, renderOfficialCompareDetail, officialCardHtml,
       selectGuHospitals, toggleMissingTop20, selectExtraHospital, renderGuHospCard, renderExtraHospDetail, rebuildHospExtras, updateTabChrome, refreshExtraHospUI,
       rankPanelRows, renderRankPanel, openRankPanel, closeRankPanel, toggleRankPanel, setRankSort,
